@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-16
+
+### Fixed
+
+- Cache/log directory is per-profile (non-desktop profiles get `dsh-model-sync-<profile>`), so identities/etag state no longer cross-contaminates between profiles sharing one `DSH_HOME`. Desktop keeps the legacy `dsh-model-sync` path.
+
 ## [0.5.0] - 2026-12-16
 
 Independent adversarial audit (trust / runtime / long-run) fixes:

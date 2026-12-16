@@ -1,0 +1,28 @@
+# dsh-model-sync bundle patch: one Host plugin row. The plugin keeps
+
+# llm-pi-ai route model tables synced with upstream provider listings.
+
+# Optional config (override this row by id in the profile patch):
+
+#   enabled: true            # set false to switch the plugin off
+
+#   intervalHours: 6         # refresh cadence; 0 = startup sync only
+
+#   timeoutMs: 15000         # per-request timeout
+
+#   routes: []               # empty = every configured llm-pi-ai route
+
+#   skipRoutes: []           # route keys to never touch
+
+#   customRows: true         # separate provider rows for new models on
+
+#                            # multi-protocol catalog routes
+
+#   modelsDev: true          # use models.dev as fallback catalog source
+
+#   userAgent: "..."          # User-Agent for live listing requests
+
+- insert:
+    - id: model-sync
+      name: dsh-model-sync
+      config: {}

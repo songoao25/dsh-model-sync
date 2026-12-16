@@ -1,0 +1,453 @@
+// Sync orchestration: enumerate llm-pi-ai routes from the live profile
+// configuration, refresh each route's model list from its best upstream
+// source, and write the result back through configEditor so the change
+// applies on the next request without a restart.
+//
+// Sources per route, in order: live endpoint listing (when the route's
+// protocol + baseURL + credential can be resolved), then the models.dev
+// catalog (exact pi-ai provider entries can replace; alias entries only
+// enrich). Routes with neither source keep their configured/built-in
+// models untouched. See docs/DESIGN.md for the full policy.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { PROVIDER_TABLE } from './provider-table.generated.js'
+import { LISTABLE_PROTOCOLS, buildListingHeaders, fetchJsonBounded, fetchModelsDevSubset, listingUrl, parseLiveListing } from './fetchers.js'
+import { mergeRouteModels, groupCustomCores, syncTrustworthy, entriesEqual, CUSTOM_ROW_ID_PREFIX, customRouteKey } from './merge.js'
+
+const DICT_ENTRY_NAME = '@deepseek-ai/dsh-llm-pi-ai'
+const ROW_ENTRY_NAME = '@deepseek-ai/dsh-llm-pi-ai/provider'
+
+function isPlainObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v) }
+
+function dirBaseURL(dirEntry) {
+  if (!isPlainObject(dirEntry)) return undefined
+  for (const key of ['defaultBaseURL', 'baseURL', 'baseUrl']) {
+    if (typeof dirEntry[key] === 'string' && dirEntry[key].length > 0) return dirEntry[key]
+  }
+  return undefined
+}
+
+/** Collect env-var-looking names from a directory entry's nativeAuth. */
+export function dirNativeAuthNames(dirEntry) {
+  const found = []
+  const seen = new Set()
+  const visit = (value, depth) => {
+    if (depth > 3 || value === null || value === undefined) return
+    if (typeof value === 'string') {
+      if (/^[A-Z][A-Z0-9_]{2,}$/.test(value) && !seen.has(value)) { seen.add(value); found.push(value) }
+      return
+    }
+    if (Array.isArray(value)) { for (const item of value) visit(item, depth + 1); return }
+    if (typeof value === 'object') { for (const item of Object.values(value)) visit(item, depth + 1) }
+  }
+  if (isPlainObject(dirEntry)) {
+    visit(dirEntry.nativeAuth, 0)
+    visit(dirEntry.authEnvVars, 0)
+    visit(dirEntry.envVars, 0)
+  }
+  return found.slice(0, 6)
+}
+
+/**
+ * Decide how one route can be refreshed.
+ * plan = { isCatalog, liveMode, listingApi, listingBaseURL, canAddNew,
+ *          multiProtocol, devId, devAliasOnly, sessionHeader, envHints }
+ */
+export function resolvePlan(routeKey, profile, dirEntry, config) {
+  const table = PROVIDER_TABLE[routeKey]
+  const declared = isPlainObject(dirEntry) ? dirEntry.declared : undefined
+  const isCatalog = declared === true ? false : (declared === false ? true : !!table)
+  const profileApi = typeof profile?.api === 'string' ? profile.api : undefined
+  const profileBase = typeof profile?.baseURL === 'string' ? profile.baseURL : undefined
+  const useDev = config?.modelsDev !== false
+  if (isCatalog && table) {
+    const listingApi = profileApi ?? table.listingApi
+    const listingBaseURL = profileBase ?? table.listingBaseURL ?? dirBaseURL(dirEntry)
+    const liveMode = table.live !== 'none' && listingApi && listingBaseURL && LISTABLE_PROTOCOLS.has(listingApi) ? table.live : 'none'
+    return {
+      isCatalog: true,
+      liveMode,
+      listingApi,
+      listingBaseURL,
+      multiProtocol: table.multiProtocol === true,
+      canAddNew: profileApi !== undefined || table.multiProtocol !== true,
+      devId: useDev ? (table.modelsDev ?? null) : null,
+      devAliasOnly: !!table.modelsDevAlias,
+      sessionHeader: table.sessionHeader === true,
+      envHints: Array.isArray(table.envHints) ? table.envHints : [],
+    }
+  }
+  const listingApi = profileApi ?? 'openai-completions'
+  return {
+    isCatalog: false,
+    liveMode: LISTABLE_PROTOCOLS.has(listingApi) && profileBase ? 'protocol' : 'none',
+    listingApi,
+    listingBaseURL: profileBase,
+    multiProtocol: false,
+    canAddNew: true,
+    devId: null,
+    devAliasOnly: false,
+    sessionHeader: false,
+    envHints: [],
+  }
+}
+
+const API_LABELS = {
+  'openai-completions': 'OpenAI-compatible',
+  'anthropic-messages': 'Anthropic',
+  'openai-responses': 'OpenAI Responses',
+  'google-generative-ai': 'Google',
+}
+
+export function createSync(deps) {
+  const { config, editor, llm, credentials, cacheDir } = deps
+  const log = typeof deps.log === 'function' ? deps.log : () => {}
+  const fetchLive = deps.fetchLive ?? (async (url, headers) => (await fetchJsonBounded(url, { headers, timeoutMs: config.timeoutMs })).body)
+  const fetchDev = deps.fetchDev ?? (async (wanted, etag) => fetchModelsDevSubset({ wanted, timeoutMs: Math.max(config.timeoutMs, 30000), etag }))
+  const failStreak = new Set()
+  let running = false
+
+  // configEditor writes run inside an HMR transaction; when another
+  // transaction is already open (a recomposition, a Models-page save)
+  // the editor rejects with 'HMR transactions cannot be nested' instead
+  // of queueing. Wait for the outer transaction to finish and retry.
+  //
+  // Timers registered while this plugin was applied inside such a
+  // transaction inherit its AsyncLocalStorage context forever, so the
+  // rejection would repeat on every cycle until restart. The HMR
+  // service's own store is the one consulted for nesting, so running
+  // the write inside `als.run(false, ...)` starts from a clean context
+  // and lets runExclusive queue normally. Defensive: when the service
+  // or its store cannot be found, fall back to calling fn directly.
+  function runOutsideTransaction(fn) {
+    const als = deps.hmr?.executing
+    return als && typeof als.run === 'function' ? als.run(false, fn) : fn()
+  }
+  async function editorOp(label, fn) {
+    const delays = [0, 1000, 3000]
+    let lastErr
+    for (let i = 0; i < delays.length; i++) {
+      if (delays[i] > 0) await new Promise((r) => setTimeout(r, delays[i]))
+      try { return await runOutsideTransaction(fn) } catch (err) {
+        lastErr = err
+        if (!/HMR transactions cannot be nested/.test(String(err?.message ?? err))) throw err
+        log(`${label}: HMR transaction busy, retrying`)
+      }
+    }
+    throw lastErr
+  }
+
+  function loadCache() {
+    try { return JSON.parse(readFileSync(join(cacheDir, 'cache.json'), 'utf8')) } catch { return {} }
+  }
+  function saveCache(state) {
+    try {
+      mkdirSync(cacheDir, { recursive: true, mode: 0o700 })
+      writeFileSync(join(cacheDir, 'cache.json'), JSON.stringify(state, null, 2) + '\n', { mode: 0o600 })
+    } catch (err) { log(`cache write failed: ${err?.message ?? err}`) }
+  }
+
+  async function resolveCredential(routeKey, profile, plan, dirEntry) {
+    if (!credentials) return undefined
+    const extract = (v) => {
+      const s = typeof v === 'string' ? v : (v && typeof v.value === 'string' ? v.value : undefined)
+      return s !== undefined && s.trim().length > 0 ? s.trim() : undefined
+    }
+    const tryResolve = async (name) => {
+      try { return extract(await credentials.resolve(name)) }
+      catch (err) { log(`${routeKey}: credential ${name} resolve error: ${String(err?.message ?? err).slice(0, 200)}`); return undefined }
+    }
+    if (typeof profile?.apiKeyEnv === 'string' && profile.apiKeyEnv.length > 0) {
+      // Mirror llm-pi-ai: a named reference that does not resolve must fail
+      // loud for requests, and must never silently fall back to an
+      // unrelated ambient key. Skip the live listing instead.
+      const v = await tryResolve(profile.apiKeyEnv)
+      if (v === undefined) log(`${routeKey}: credential ${profile.apiKeyEnv} did not resolve; skipping live listing`)
+      return v
+    }
+    const candidates = [...new Set([...dirNativeAuthNames(dirEntry), ...(plan.envHints ?? [])])]
+    for (const name of candidates) {
+      const v = await tryResolve(name)
+      if (v !== undefined) return v
+      const env = process.env[name]
+      if (typeof env === 'string' && env.length > 0) return env
+    }
+    return undefined
+  }
+
+  async function catalogIdsFor(ns, routeKey) {
+    if (!llm || typeof llm.discoverModels !== 'function' || !ns) return null
+    try {
+      const result = await llm.discoverModels(ns, { provider: routeKey })
+      const list = Array.isArray(result) ? result : (Array.isArray(result?.models) ? result.models : undefined)
+      if (list === undefined) return null
+      const ids = new Set()
+      for (const item of list) if (item && typeof item.id === 'string') ids.add(item.id)
+      return ids.size > 0 ? ids : null
+    } catch { return null }
+  }
+
+  function registeredRouteKeys() {
+    try {
+      const list = llm?.listProviders?.()
+      if (!Array.isArray(list)) return null
+      const out = new Set()
+      for (const item of list) {
+        if (typeof item === 'string') out.add(item)
+        else if (item && typeof item === 'object') {
+          const key = item.provider ?? item.id ?? item.name
+          if (typeof key === 'string') out.add(key)
+        }
+      }
+      return out
+    } catch { return null }
+  }
+
+  function findDictConf(confs) {
+    return confs.find((c) => c.entry?.options?.name === DICT_ENTRY_NAME)
+      ?? confs.find((c) => c.entry?.options?.id === 'llm-pi-ai')
+  }
+
+  function providersOf(conf) {
+    const overrideProviders = conf?.override?.providers
+    if (isPlainObject(overrideProviders)) return overrideProviders
+    return isPlainObject(conf?.inherited?.providers) ? conf.inherited.providers : {}
+  }
+
+  function profileOfRow(conf) {
+    return { ...(isPlainObject(conf.inherited) ? conf.inherited : {}), ...(isPlainObject(conf.override) ? conf.override : {}) }
+  }
+
+  function enumerateTargets(confs) {
+    const dictConf = findDictConf(confs)
+    const rowConfs = confs.filter((c) => c.entry?.options?.name === ROW_ENTRY_NAME)
+    const rows = []
+    for (const conf of rowConfs) {
+      // Rows this plugin owns are managed by syncCustomRows, never as
+      // independent routes (their baseURL is a chat endpoint, and its
+      // /models sibling does not necessarily exist).
+      if (typeof conf.entry?.options?.id === 'string' && conf.entry.options.id.startsWith(CUSTOM_ROW_ID_PREFIX)) continue
+      const profile = profileOfRow(conf)
+      if (typeof profile.provider !== 'string' || profile.provider.length === 0) continue
+      rows.push({ kind: 'row', conf, routeKey: profile.provider, profile })
+    }
+    const rowKeys = new Set(rows.map((r) => r.routeKey))
+    const targets = []
+    if (dictConf) {
+      for (const [routeKey, profile] of Object.entries(providersOf(dictConf))) {
+        if (!isPlainObject(profile)) continue
+        if (rowKeys.has(routeKey)) continue // a provider row wins over the dictionary
+        targets.push({ kind: 'dict', conf: dictConf, routeKey, profile })
+      }
+    }
+    targets.push(...rows)
+    const allow = Array.isArray(config.routes) && config.routes.length > 0 ? new Set(config.routes) : null
+    const deny = Array.isArray(config.skipRoutes) && config.skipRoutes.length > 0 ? new Set(config.skipRoutes) : null
+    return targets.filter((t) => (allow === null || allow.has(t.routeKey)) && (deny === null || !deny.has(t.routeKey)))
+  }
+
+  async function writeModels(target, entries) {
+    if (target.kind === 'dict') {
+      const routeKey = target.routeKey
+      await editorOp(`${routeKey} write`, () => editor.editRow(target.conf.entry, (current, inherited) => {
+        const next = { ...current }
+        const baseProviders = isPlainObject(inherited?.providers) ? inherited.providers : {}
+        const providers = { ...baseProviders, ...(isPlainObject(next.providers) ? next.providers : {}) }
+        const profile = isPlainObject(providers[routeKey]) ? providers[routeKey] : {}
+        providers[routeKey] = { ...profile, models: entries }
+        next.providers = providers
+        return next
+      }))
+    } else {
+      await editorOp(`${target.routeKey} write`, () => editor.editRow(target.conf.entry, (current) => ({ ...current, models: entries })))
+    }
+  }
+
+  async function syncCustomRows(routeKey, profile, groups, registered, dirEntry = undefined) {
+    const summary = { inserted: [], updated: [], removed: [] }
+    const wantedIds = new Set(groups.map((g) => g.rowId))
+    const providerSlugPrefix = `${CUSTOM_ROW_ID_PREFIX}${String(routeKey).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()}-`
+    for (const group of groups) {
+      const confs = editor.configuration()
+      const existing = confs.find((c) => c.entry?.options?.id === group.rowId)
+      const dirName = typeof dirEntry?.displayName === 'string' && dirEntry.displayName.length > 0 ? dirEntry.displayName : (typeof dirEntry?.name === 'string' && dirEntry.name.length > 0 ? dirEntry.name : undefined)
+      const displayBase = (typeof profile?.displayName === 'string' && profile.displayName.length > 0 ? profile.displayName : undefined) ?? dirName ?? routeKey
+      const displayName = `${displayBase} (${API_LABELS[group.api] ?? group.api})`
+      if (existing) {
+        const currentProfile = profileOfRow(existing)
+        const merged = mergeRouteModels({ existing: Array.isArray(currentProfile.models) ? currentProfile.models : [], upstream: group.cores, canAddNew: true })
+        if (!entriesEqual(currentProfile.models ?? [], merged.entries)) {
+          await editorOp(`${group.routeKey} write`, () => editor.editRow(existing.entry, (current) => ({ ...current, models: merged.entries })))
+          summary.updated.push(group.routeKey)
+        }
+      } else {
+        if (registered && registered.has(group.routeKey)) {
+          log(`${routeKey}: custom route ${group.routeKey} is already registered by another adapter; skipping`)
+          continue
+        }
+        const rowConfig = {
+          provider: group.routeKey,
+          displayName,
+          ...(typeof profile?.apiKeyEnv === 'string' ? { apiKeyEnv: profile.apiKeyEnv } : {}),
+          ...(isPlainObject(profile?.headers) ? { headers: profile.headers } : {}),
+          api: group.api,
+          baseURL: group.baseURL,
+          models: group.cores,
+        }
+        try {
+          await editorOp(`${group.routeKey} insert`, () => editor.insert({ id: group.rowId, name: ROW_ENTRY_NAME, config: rowConfig }))
+          summary.inserted.push(group.routeKey)
+        } catch (err) {
+          // Lost a race with another writer: adopt the row by editing it.
+          const retry = editor.configuration().find((c) => c.entry?.options?.id === group.rowId)
+          if (!retry) throw err
+          await editor.editRow(retry.entry, (current) => ({ ...current, ...rowConfig, models: mergeRouteModels({ existing: Array.isArray(current.models) ? current.models : [], upstream: group.cores, canAddNew: true }).entries }))
+          summary.updated.push(group.routeKey)
+        }
+      }
+    }
+    const stale = editor.configuration().filter((c) => {
+      const id = c.entry?.options?.id
+      return typeof id === 'string' && id.startsWith(providerSlugPrefix) && !wantedIds.has(id)
+    })
+    for (const conf of stale) {
+      try { await editorOp(`${conf.entry.options.id} remove`, () => editor.remove(conf.entry)); summary.removed.push(conf.entry.options.id) }
+      catch (err) { log(`${routeKey}: could not remove stale custom row ${conf.entry.options.id}: ${err?.message ?? err}`) }
+    }
+    return summary
+  }
+
+  async function syncRoute(target, ctx) {
+    const { routeKey, profile } = target
+    const plan = resolvePlan(routeKey, profile, ctx.directory.get(routeKey), config)
+    const existing = Array.isArray(profile.models) ? profile.models : []
+    let liveCores
+    let liveError
+    if (plan.liveMode !== 'none' && plan.listingApi && plan.listingBaseURL) {
+      try {
+        const key = await resolveCredential(routeKey, profile, plan, ctx.directory.get(routeKey))
+        const url = listingUrl(plan.listingApi, plan.listingBaseURL)
+        const headers = buildListingHeaders(plan.listingApi, key, { userAgent: config.userAgent, sessionHeader: plan.sessionHeader, extra: isPlainObject(profile.headers) ? profile.headers : undefined })
+        const body = await fetchLive(url, headers)
+        liveCores = parseLiveListing(plan.listingApi, body)
+      } catch (err) { liveError = err?.message ?? String(err) }
+    }
+    const devMap = plan.devId ? ctx.devProviders.get(plan.devId) : undefined
+    let upstream
+    let source
+    if (liveCores && liveCores.length > 0) {
+      upstream = liveCores
+      source = devMap ? 'live+models.dev' : 'live'
+      if (devMap) {
+        upstream = liveCores.map((core) => {
+          const dev = devMap.get(core.id)
+          if (!dev) return core
+          return {
+            ...core,
+            name: core.name === core.id && dev.name !== dev.id ? dev.name : core.name,
+            contextWindow: core.contextWindow ?? dev.contextWindow,
+            maxTokens: core.maxTokens ?? dev.maxTokens,
+            input: core.input ?? dev.input,
+          }
+        })
+      }
+    } else if (devMap && !plan.devAliasOnly) {
+      upstream = [...devMap.values()]
+      source = 'models.dev'
+    } else {
+      const reason = liveError ?? (plan.liveMode === 'none' ? 'no live listing source' : 'empty live listing')
+      if (!failStreak.has(routeKey)) log(`${routeKey}: refresh failed (${reason}); keeping ${existing.length} configured models`)
+      failStreak.add(routeKey)
+      return { routeKey, ok: false, reason }
+    }
+    if (!syncTrustworthy(existing.length, upstream.length)) {
+      if (!failStreak.has(routeKey)) log(`${routeKey}: upstream returned ${upstream.length} models against ${existing.length} configured; treating as a partial listing and keeping the configured table`)
+      failStreak.add(routeKey)
+      return { routeKey, ok: false, reason: 'untrustworthy listing' }
+    }
+    const catalogIds = plan.isCatalog ? await catalogIdsFor(ctx.ns, routeKey) : null
+    const merged = mergeRouteModels({ existing, upstream, catalogIds, canAddNew: plan.canAddNew })
+    const groups = config.customRows === false ? [] : groupCustomCores(routeKey, merged.skippedCores)
+    const changed = !entriesEqual(existing, merged.entries)
+    let customSummary = { inserted: [], updated: [], removed: [] }
+    const hasStaleCustom = editor.configuration().some((c) => typeof c.entry?.options?.id === 'string' && c.entry.options.id.startsWith(`${CUSTOM_ROW_ID_PREFIX}${routeKey.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-`))
+    if (changed) await writeModels(target, merged.entries)
+    if (groups.length > 0 || hasStaleCustom) {
+      customSummary = await syncCustomRows(routeKey, profile, groups, ctx.registered, ctx.directory.get(routeKey))
+    }
+    if (failStreak.delete(routeKey)) log(`${routeKey}: refresh recovered`)
+    const summary = {
+      routeKey, ok: true, source, changed,
+      added: merged.addedIds, removed: merged.removedIds, skippedNew: merged.skippedNewIds,
+      custom: customSummary, count: merged.entries.length,
+    }
+    if (changed || customSummary.inserted.length > 0 || customSummary.removed.length > 0 || merged.skippedNewIds.length > 0) {
+      log(`${routeKey}: ${source} -> ${merged.entries.length} models (+${merged.addedIds.length} -${merged.removedIds.length})${merged.skippedNewIds.length > 0 ? `, ${merged.skippedNewIds.length} new ids need a protocol custom row` : ''}${customSummary.inserted.length > 0 ? `, custom rows: ${customSummary.inserted.join(', ')}` : ''}`)
+    }
+    return summary
+  }
+
+  async function syncAll(reason = 'timer') {
+    if (running) return { skipped: 'in-progress' }
+    running = true
+    const started = Date.now()
+    try {
+      const confs = editor.configuration()
+      const dictConf = findDictConf(confs)
+      if (!dictConf && !confs.some((c) => c.entry?.options?.name === ROW_ENTRY_NAME)) {
+        log('llm-pi-ai entry not found; nothing to sync')
+        return { skipped: 'no-llm-pi-ai-entry' }
+      }
+      const targets = enumerateTargets(confs)
+      const ns = dictConf?.entry?.options?.id ?? 'llm-pi-ai'
+      const directory = new Map()
+      try {
+        const entries = llm?.listConfigurableProviders?.() ?? []
+        if (Array.isArray(entries)) {
+          for (const entry of entries) {
+              const key = entry?.provider ?? entry?.id ?? entry?.route
+              if (typeof key === 'string') directory.set(key, entry)
+          }
+        }
+      } catch { /* directory is advisory only */ }
+      const plans = targets.map((t) => resolvePlan(t.routeKey, t.profile, directory.get(t.routeKey), config))
+      const wanted = [...new Set(plans.map((p) => p.devId).filter(Boolean))]
+      const cache = loadCache()
+      let devProviders = new Map()
+      let devEtag = typeof cache.etag === 'string' ? cache.etag : undefined
+      let devSubset = isPlainObject(cache.dev) ? cache.dev : undefined
+      if (wanted.length > 0) {
+        try {
+          const result = await fetchDev(wanted, devEtag)
+          devEtag = result.etag ?? devEtag
+          if (result.changed) {
+            devProviders = result.providers
+            devSubset = Object.fromEntries([...result.providers.entries()].map(([id, map]) => [id, [...map.values()]]))
+          } else if (devSubset) {
+            // 304: reuse the subset persisted last cycle.
+            for (const [devId, cores] of Object.entries(devSubset)) {
+              if (Array.isArray(cores)) devProviders.set(devId, new Map(cores.filter((c) => c && typeof c.id === 'string').map((c) => [c.id, c])))
+            }
+          }
+        } catch (err) { log(`models.dev fetch failed: ${err?.message ?? err}`) }
+      }
+      const ctx = { directory, devProviders, ns, registered: registeredRouteKeys() }
+      const results = []
+      for (const target of targets) {
+        try { results.push(await syncRoute(target, ctx)) }
+        catch (err) {
+          if (!failStreak.has(target.routeKey)) log(`${target.routeKey}: sync failed: ${err?.message ?? err}`)
+          failStreak.add(target.routeKey)
+          results.push({ routeKey: target.routeKey, ok: false, reason: err?.message ?? String(err) })
+        }
+      }
+      const routesCache = { ...(isPlainObject(cache.routes) ? cache.routes : {}) }
+      for (const r of results) if (r.ok) routesCache[r.routeKey] = { at: new Date().toISOString(), source: r.source, count: r.count, added: r.added, removed: r.removed, skippedNew: r.skippedNew }
+      saveCache({ version: 1, etag: devEtag, dev: devSubset, updatedAt: new Date().toISOString(), routes: routesCache, lastResults: results })
+      log(`sync (${reason}) finished in ${Date.now() - started}ms: ${results.filter((r) => r.ok).length}/${results.length} routes refreshed`)
+      return { results }
+    } finally { running = false }
+  }
+
+  return { syncAll }
+}

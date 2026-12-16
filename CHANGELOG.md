@@ -1,0 +1,68 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-16
+
+First release. Keeps `llm-pi-ai` route model tables in sync with upstream
+provider listings and the models.dev catalog.
+
+### Added
+
+- Startup sync (about 2 s after load), interval refresh (default every
+  6 hours), credential-change triggered sync, and a best-effort
+  turn-end retry. Writes go through `configEditor` and apply on the next
+  request without a restart; failed writes roll back atomically.
+- Source priority per route: live provider listing, then models.dev
+  (exact-name providers replace the table; alias providers only enrich
+  fields), then the configured table kept as-is.
+- Guardrails: chat-model filtering, empty-listing rejection, sub-40%
+  shrink rejection, equal-table write skipping, per-route failure
+  isolation, and once-per-streak failure logging.
+- New-model admission rules: catalog-known ids, single-protocol routes,
+  and hand-declared routes admit inline; multi-protocol catalog routes
+  get per-protocol custom provider rows (`model-sync-<provider>-<slug>`)
+  that are created, updated, and deleted with the upstream models.
+- Credential handling via `ctx.credentials.resolve` only; a named
+  `apiKeyEnv` that does not resolve skips the live listing (no fallback
+  key). models.dev uses a browser User-Agent; OpenCode listings send
+  `x-opencode-session`.
+- Workaround for the HMR nested-transaction rejection on first install:
+  writes run in a clean context via the HMR service store, with short
+  retries and a direct-call fallback.
+- Cache file (`cache.json`, mode `0600`) holding the models.dev ETag,
+  catalog subset, and per-route summaries; append-only `plugin.log`.
+- Configuration: `enabled`, `intervalHours`, `timeoutMs`, `routes`,
+  `skipRoutes`, `customRows`, `modelsDev`, `userAgent` (see README).
+
+### Coverage
+
+- 28 of 44 pi-ai providers refresh live by protocol; 5 more
+  (`opencode`, `opencode-go`, `openrouter`, `fireworks`,
+  `vercel-ai-gateway`) refresh via manual listing endpoints; 11 cannot
+  refresh live (OAuth subscriptions, account-filtered sets, templated
+  endpoints, non-listable protocols) and refresh from models.dev where
+  a mirror exists, else follow DSH releases.
+- DeepSeek native routes (`deepseek-official`, `deepseek-account`) are
+  untouched.
+
+### Verification
+
+- End-to-end run on DSH 0.3.0-rc.2 (author machine): `opencode-go`
+  startup sync refreshed the main table and activated a Fast custom row.
+- Unit tests cover listing parsing, merging, and sync policy.
+
+### Known limitations
+
+- Google listings are single-page; models past the first page do not sync.
+- Alias models.dev providers enrich existing ids only, never add new ones.
+- New ids known only to models.dev (no `api` info) wait for a pi-ai
+  release to enter the catalog.
+- On the installing boot, the startup sync may wait for the next turn
+  end or interval tick (HMR quirk); a restart removes it.
+- The `turn/end` retry depends on the host event surface; where it is
+  absent, the interval still covers refreshes.
+
+[0.1.0]: https://github.com/songoao25/dsh-model-sync/releases/tag/v0.1.0

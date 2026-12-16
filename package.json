@@ -1,0 +1,44 @@
+{
+  "name": "dsh-model-sync",
+  "version": "0.1.0",
+  "description": "Keeps DSH llm-pi-ai provider model lists in sync with upstream catalogs.",
+  "keywords": ["deepseek-harness", "dsh", "plugin", "model-sync", "llm"],
+  "repository": { "type": "git", "url": "https://github.com/songoao25/dsh-model-sync.git" },
+  "homepage": "https://github.com/songoao25/dsh-model-sync",
+  "bugs": { "url": "https://github.com/songoao25/dsh-model-sync/issues" },
+  "author": "songoao25",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "docs/INSTALL.md",
+    "docs/DESIGN.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test",
+    "probe": "node scripts/probe-live.mjs"
+  },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "engines": {
+    "dsh": "^0.3.0-rc.2",
+    "node": ">=20.0.0"
+  }
+}

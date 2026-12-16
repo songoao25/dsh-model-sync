@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "模型列表同步",
+    "description": "定时从服务商实时列表与 models.dev 目录刷新 llm-pi-ai 路由的模型清单，经配置编辑器写回、下个请求即生效；刷新失败时保留现有模型表。",
+    "detail": "docs/DESIGN.md"
+  }
+}

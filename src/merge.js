@@ -1,0 +1,143 @@
+// Merge one route's upstream cores into its configured model entries.
+//
+// Rules (see docs/DESIGN.md):
+// - Surviving ids keep every existing field (reasoningEfforts, compat,
+//   hand-tuned capacities the upstream source does not report); upstream
+//   core fields overwrite only when the source actually reported them.
+// - Ids the upstream no longer lists are dropped (reported in removedIds).
+// - New ids are admitted only when the route can infer their wire
+//   protocol (catalog-known id, single-protocol route, or hand-declared
+//   route). Otherwise they are returned as skippedCores for custom rows.
+import { jsonEqual } from './sanitize.js'
+
+/** The fields of a core that a route config entry may carry. */
+export function coreFieldsOf(core) {
+  const fields = { name: core.name }
+  if (core.contextWindow !== undefined) fields.contextWindow = core.contextWindow
+  if (core.maxTokens !== undefined) fields.maxTokens = core.maxTokens
+  if (core.input !== undefined) fields.input = core.input
+  return fields
+}
+
+/**
+ * Guardrail against trusting a partial or wrong listing: an empty result
+ * never rewrites a route, and a result far smaller than the existing
+ * table is treated as a failed fetch, not a mass deletion.
+ */
+export function syncTrustworthy(existingCount, upstreamCount) {
+  if (upstreamCount <= 0) return false
+  if (existingCount < 4) return true
+  return upstreamCount >= Math.ceil(existingCount * 0.4)
+}
+
+/**
+ * Merge upstream cores into existing config entries for one route.
+ * @returns {{entries, addedIds, removedIds, skippedNewIds, skippedCores}}
+ */
+export function mergeRouteModels({ existing = [], upstream = [], catalogIds = null, canAddNew = true }) {
+  const existingById = new Map()
+  for (const entry of existing) {
+    if (entry && typeof entry.id === 'string' && !existingById.has(entry.id)) existingById.set(entry.id, entry)
+  }
+  const upstreamById = new Map()
+  for (const core of upstream) {
+    if (core && typeof core.id === 'string' && !upstreamById.has(core.id)) upstreamById.set(core.id, core)
+  }
+  const entries = []
+  const addedIds = []
+  const skippedNewIds = []
+  const skippedCores = []
+  const seen = new Set()
+  const pushSurvivor = (id, core, prior) => {
+    const merged = { ...prior }
+    // A source-reported display name wins; a bare id fallback never
+    // clobbers a curated name.
+    if (core.name && core.name !== id) merged.name = core.name
+    else if (merged.name === undefined) merged.name = core.name ?? id
+    if (core.contextWindow !== undefined) merged.contextWindow = core.contextWindow
+    if (core.maxTokens !== undefined) merged.maxTokens = core.maxTokens
+    if (core.input !== undefined) merged.input = core.input
+    entries.push(merged)
+    seen.add(id)
+  }
+  for (const entry of existing) {
+    if (!entry || typeof entry.id !== 'string' || seen.has(entry.id)) continue
+    const core = upstreamById.get(entry.id)
+    if (!core) continue
+    // A configured entry the installed catalog does not know cannot be
+    // served inline on a multi-protocol route (the adapter cannot infer
+    // its protocol). Move it to the skipped/custom path instead of
+    // keeping a broken entry in the table.
+    if (!canAddNew && catalogIds !== null && !catalogIds.has(entry.id)) {
+      skippedNewIds.push(entry.id)
+      skippedCores.push(core)
+      seen.add(entry.id)
+      continue
+    }
+    pushSurvivor(entry.id, core, entry)
+  }
+  for (const core of upstreamById.values()) {
+    if (seen.has(core.id)) continue
+    const known = catalogIds !== null && catalogIds.has(core.id)
+    if (known || canAddNew) {
+      entries.push({ id: core.id, ...coreFieldsOf(core) })
+      addedIds.push(core.id)
+      seen.add(core.id)
+    } else {
+      skippedNewIds.push(core.id)
+      skippedCores.push(core)
+    }
+  }
+  const removedIds = [...existingById.keys()].filter((id) => !entries.some((e) => e.id === id))
+  return { entries, addedIds, removedIds, skippedNewIds, skippedCores }
+}
+
+const API_SLUGS = {
+  'openai-completions': 'openai',
+  'anthropic-messages': 'anthropic',
+  'openai-responses': 'responses',
+  'google-generative-ai': 'google',
+}
+
+/** Stable route key for a custom row: provider + protocol slug. */
+export function customRouteKey(providerId, api) {
+  const slug = API_SLUGS[api] ?? String(api).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()
+  const provider = String(providerId).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()
+  return `${provider}-${slug}`
+}
+
+/** Entry id prefix owned by this plugin in the profile patch. */
+export const CUSTOM_ROW_ID_PREFIX = 'model-sync-'
+
+export function customRowId(providerId, api) {
+  return `${CUSTOM_ROW_ID_PREFIX}${customRouteKey(providerId, api)}`
+}
+
+/**
+ * Group skipped cores that carry a live-reported apiGroup by
+ * (api, baseURL). Returns [{ api, baseURL, routeKey, rowId, cores }]
+ * with cores reduced to config-entry fields, deterministically ordered.
+ */
+export function groupCustomCores(providerId, skippedCores) {
+  const groups = new Map()
+  for (const core of skippedCores) {
+    const group = core?.apiGroup
+    if (!group) continue
+    const key = `${group.api}\n${group.baseURL}`
+    if (!groups.has(key)) groups.set(key, { api: group.api, baseURL: group.baseURL, cores: [] })
+    groups.get(key).cores.push(core)
+  }
+  return [...groups.values()]
+    .sort((a, b) => `${a.api}\n${a.baseURL}`.localeCompare(`${b.api}\n${b.baseURL}`))
+    .map((g) => ({
+      ...g,
+      routeKey: customRouteKey(providerId, g.api),
+      rowId: customRowId(providerId, g.api),
+      cores: g.cores.map((c) => ({ id: c.id, ...coreFieldsOf(c) })),
+    }))
+}
+
+/** True when two entry lists are identical (skip the write). */
+export function entriesEqual(a, b) {
+  return jsonEqual(a ?? [], b ?? [])
+}

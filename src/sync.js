@@ -8,12 +8,12 @@
 // catalog (exact pi-ai provider entries can replace; alias entries only
 // enrich). Routes with neither source keep their configured/built-in
 // models untouched. See docs/DESIGN.md for the full policy.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PROVIDER_TABLE } from './provider-table.generated.js'
 import { LISTABLE_PROTOCOLS, buildListingHeaders, fetchJsonBounded, fetchModelsDevSubset, listingUrl, parseLiveListing } from './fetchers.js'
-import { mergeRouteModels, groupCustomCores, syncTrustworthy, entriesEqual, CUSTOM_ROW_ID_PREFIX, customRouteKey } from './merge.js'
-import { jsonEqual } from './sanitize.js'
+import { mergeRouteModels, groupCustomCores, syncTrustworthy, entriesEqual, CUSTOM_ROW_ID_PREFIX, customRouteKey, customRowId } from './merge.js'
+import { jsonEqual, sanitizeCore } from './sanitize.js'
 
 const DICT_ENTRY_NAME = '@deepseek-ai/dsh-llm-pi-ai'
 const ROW_ENTRY_NAME = '@deepseek-ai/dsh-llm-pi-ai/provider'
@@ -106,7 +106,13 @@ export function createSync(deps) {
   const fetchLive = deps.fetchLive ?? (async (url, headers) => (await fetchJsonBounded(url, { headers, timeoutMs: config.timeoutMs })).body)
   const fetchDev = deps.fetchDev ?? (async (wanted, etag) => fetchModelsDevSubset({ wanted, timeoutMs: Math.max(config.timeoutMs, 30000), etag }))
   const failStreak = new Set()
+  const warnedUnknown = new Set()
   let running = false
+  function warnUnknownOnce(routeKey, plan) {
+    if (warnedUnknown.has(routeKey)) return
+    warnedUnknown.add(routeKey)
+    if (!PROVIDER_TABLE[routeKey] && plan.isCatalog === false) log(`${routeKey}: provider is not in the bundled provider table; regenerate it after a DSH upgrade (scripts/gen-provider-table.mjs)`)
+  }
 
   // configEditor writes run inside an HMR transaction; when another
   // transaction is already open (a recomposition, a Models-page save)
@@ -121,17 +127,19 @@ export function createSync(deps) {
   // and lets runExclusive queue normally. Defensive: when the service
   // or its store cannot be found, fall back to calling fn directly.
   function runOutsideTransaction(fn) {
-    const als = deps.hmr?.executing
+    const hmr = typeof deps.hmr === 'function' ? deps.hmr() : deps.hmr
+    const als = hmr?.executing
     return als && typeof als.run === 'function' ? als.run(false, fn) : fn()
   }
   async function editorOp(label, fn) {
-    const delays = [0, 1000, 3000]
+    const delays = [0, 1000, 3000, 10000, 30000, 60000]
     let lastErr
     for (let i = 0; i < delays.length; i++) {
       if (delays[i] > 0) await new Promise((r) => setTimeout(r, delays[i]))
+      if (typeof deps.shouldContinue === 'function' && !deps.shouldContinue()) throw new Error('dsh-model-sync disposed')
       try { return await runOutsideTransaction(fn) } catch (err) {
         lastErr = err
-        if (!/HMR transactions cannot be nested|timed out waiting for the writer lock|writer lock/i.test(String(err?.message ?? err))) throw err
+        if (!/HMR transactions cannot be nested|timed out waiting for the writer lock|writer lock|no longer available|changed during reload|no longer active/i.test(String(err?.message ?? err))) throw err
         log(`${label}: config writer busy, retrying`)
       }
     }
@@ -139,13 +147,28 @@ export function createSync(deps) {
   }
 
   function loadCache() {
-    try { return JSON.parse(readFileSync(join(cacheDir, 'cache.json'), 'utf8')) } catch { return {} }
+    try {
+      const parsed = JSON.parse(readFileSync(join(cacheDir, 'cache.json'), 'utf8'))
+      return parsed && parsed.version === 1 ? parsed : {}
+    } catch { return {} }
   }
   function saveCache(state) {
     try {
       mkdirSync(cacheDir, { recursive: true, mode: 0o700 })
-      writeFileSync(join(cacheDir, 'cache.json'), JSON.stringify(state, null, 2) + '\n', { mode: 0o600 })
+      const tmp = join(cacheDir, 'cache.json.tmp')
+      writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 })
+      renameSync(tmp, join(cacheDir, 'cache.json'))
     } catch (err) { log(`cache write failed: ${err?.message ?? err}`) }
+  }
+
+  async function withTimeout(label, promise, ms) {
+    let timer
+    try {
+      return await Promise.race([
+        promise,
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms); if (typeof timer.unref === 'function') timer.unref() }),
+      ])
+    } finally { clearTimeout(timer) }
   }
 
   async function resolveCredential(routeKey, profile, plan, dirEntry) {
@@ -155,7 +178,7 @@ export function createSync(deps) {
       return s !== undefined && s.trim().length > 0 ? s.trim() : undefined
     }
     const tryResolve = async (name) => {
-      try { return extract(await credentials.resolve(name)) }
+      try { return extract(await withTimeout(`credential ${name}`, credentials.resolve(name), config.timeoutMs)) }
       catch (err) { log(`${routeKey}: credential ${name} resolve error: ${String(err?.message ?? err).slice(0, 200)}`); return undefined }
     }
     if (typeof profile?.apiKeyEnv === 'string' && profile.apiKeyEnv.length > 0) {
@@ -179,7 +202,7 @@ export function createSync(deps) {
   async function catalogIdsFor(ns, routeKey) {
     if (!llm || typeof llm.discoverModels !== 'function' || !ns) return null
     try {
-      const result = await llm.discoverModels(ns, { provider: routeKey })
+      const result = await withTimeout(`discoverModels ${routeKey}`, llm.discoverModels(ns, { provider: routeKey }), config.timeoutMs)
       const list = Array.isArray(result) ? result : (Array.isArray(result?.models) ? result.models : undefined)
       if (list === undefined) return null
       const ids = new Set()
@@ -254,8 +277,8 @@ export function createSync(deps) {
         const next = { ...current }
         const baseProviders = isPlainObject(inherited?.providers) ? inherited.providers : {}
         const providers = { ...baseProviders, ...(isPlainObject(next.providers) ? next.providers : {}) }
-        const profile = isPlainObject(providers[routeKey]) ? providers[routeKey] : {}
-        providers[routeKey] = { ...profile, models: entries }
+        if (!isPlainObject(providers[routeKey])) throw new Error(`route ${routeKey} no longer configured; refusing to resurrect it`)
+        providers[routeKey] = { ...providers[routeKey], models: entries }
         next.providers = providers
         return next
       }))
@@ -327,7 +350,11 @@ export function createSync(deps) {
     }
     const stale = cleanupStale ? editor.configuration().filter((c) => {
       const id = c.entry?.options?.id
-      return typeof id === 'string' && id.startsWith(providerSlugPrefix) && !wantedIds.has(id)
+      if (typeof id !== 'string' || !id.startsWith(providerSlugPrefix) || wantedIds.has(id)) return false
+      const rowProfile = profileOfRow(c)
+      // Prefix alone collides across providers (opencode vs opencode-go):
+      // only rows whose own provider/api map back to this routeKey are ours.
+      return typeof rowProfile?.api === 'string' && customRowId(routeKey, rowProfile.api) === id
     }) : []
     for (const conf of stale) {
       try { await editorOp(`${conf.entry.options.id} remove`, () => editor.remove(conf.entry)); summary.removed.push(conf.entry.options.id) }
@@ -378,10 +405,14 @@ export function createSync(deps) {
     if (plan.liveMode !== 'none' && plan.listingApi && plan.listingBaseURL) {
       try {
         const key = await resolveCredential(routeKey, profile, plan, ctx.directory.get(routeKey))
-        const url = listingUrl(plan.listingApi, plan.listingBaseURL)
-        const headers = buildListingHeaders(plan.listingApi, key, { userAgent: config.userAgent, sessionHeader: plan.sessionHeader, extra: isPlainObject(profile.headers) ? profile.headers : undefined })
-        const body = await fetchLive(url, headers)
-        liveCores = parseLiveListing(plan.listingApi, body)
+        if (typeof profile?.apiKeyEnv === 'string' && profile.apiKeyEnv.length > 0 && key === undefined) {
+          liveError = `credential ${profile.apiKeyEnv} did not resolve`
+        } else {
+          const url = listingUrl(plan.listingApi, plan.listingBaseURL)
+          const headers = buildListingHeaders(plan.listingApi, key, { userAgent: config.userAgent, sessionHeader: plan.sessionHeader, extra: isPlainObject(profile.headers) ? profile.headers : undefined })
+          const body = await fetchLive(url, headers)
+          liveCores = parseLiveListing(plan.listingApi, body)
+        }
       } catch (err) { liveError = err?.message ?? String(err) }
     }
     const devMap = plan.devId ? ctx.devProviders.get(plan.devId) : undefined
@@ -405,13 +436,14 @@ export function createSync(deps) {
           }
         })
       }
-    } else if (!hasLivePlan && devMap && !plan.devAliasOnly) {
+    } else if (devMap && !plan.devAliasOnly && (!hasLivePlan || !plan.multiProtocol)) {
       // models.dev is a field source only for routes that have no live
       // listing plan. It lacks apiGroup data, so it must never drive the
       // custom-row lifecycle or override a live-sourced table.
       upstream = [...devMap.values()]
       source = 'models.dev'
-    } else if (!hasLivePlan && !devMap) {
+    } else if (!hasLivePlan && !plan.devId) {
+      warnUnknownOnce(routeKey, plan)
       return { routeKey, ok: true, skipped: true, reason: 'no automatic listing source' }
     } else {
       const reason = liveError ?? (hasLivePlan ? 'empty live listing' : 'models.dev alias is enrich-only')
@@ -419,18 +451,59 @@ export function createSync(deps) {
       failStreak.add(routeKey)
       return { routeKey, ok: false, reason }
     }
-    if (!syncTrustworthy(existing.length, upstream.length)) {
-      if (!failStreak.has(routeKey)) log(`${routeKey}: upstream returned ${upstream.length} models against ${existing.length} configured; treating as a partial listing and keeping the configured table`)
+    const uniqueCount = new Set(upstream.map((c) => String(c.id).toLowerCase())).size
+    if (uniqueCount > 5000 || !syncTrustworthy(existing.length, uniqueCount)) {
+      if (!failStreak.has(routeKey)) log(`${routeKey}: upstream returned ${uniqueCount} unique models against ${existing.length} configured; treating as a partial listing and keeping the configured table`)
       failStreak.add(routeKey)
       return { routeKey, ok: false, reason: 'untrustworthy listing' }
     }
     const catalogIds = plan.isCatalog ? await catalogIdsFor(ctx.ns, routeKey) : null
+    if (plan.liveMode === 'manual' && plan.listingApi && plan.listingBaseURL) {
+      for (const core of upstream) {
+        if (!core.apiGroup) core.apiGroup = { api: plan.listingApi, baseURL: plan.listingBaseURL }
+      }
+    }
     const merged = mergeRouteModels({ existing, upstream, catalogIds, canAddNew: plan.canAddNew })
-    const groups = config.customRows === false ? [] : groupCustomCores(routeKey, merged.skippedCores)
+    if (source === 'models.dev') {
+      // A catalog snapshot must never delete deployment-specific entries
+      // it simply does not know about.
+      const upstreamIds = new Set(upstream.map((c) => c.id))
+      const kept = existing.filter((e) => e && typeof e.id === 'string' && !upstreamIds.has(e.id))
+      if (kept.length > 0) {
+        merged.entries.push(...kept)
+        merged.removedIds = merged.removedIds.filter((id) => !kept.some((e) => e.id === id))
+      }
+    }
+    let groups = config.customRows === false ? [] : groupCustomCores(routeKey, merged.skippedCores)
+    if (plan.listingBaseURL) {
+      const registrable = (host) => {
+        if (!host) return undefined
+        const parts = host.split('.').filter(Boolean)
+        if (parts.length <= 2) return host
+        const last = parts[parts.length - 1]
+        const second = parts[parts.length - 2]
+        if (last.length === 2 && ['co', 'com', 'org', 'net', 'ac', 'gov'].includes(second)) return parts.slice(-3).join('.')
+        return parts.slice(-2).join('.')
+      }
+      let listingDomain
+      try { listingDomain = registrable(new URL(plan.listingBaseURL).hostname) } catch { listingDomain = undefined }
+      if (listingDomain) {
+        const kept = []
+        for (const g of groups) {
+          let host
+          try { host = new URL(g.baseURL).hostname } catch { host = undefined }
+          if (registrable(host) === listingDomain) kept.push(g)
+          else log(`${routeKey}: skipping custom row ${g.routeKey} — endpoint host ${host ?? '?'} is outside listing domain ${listingDomain}`)
+        }
+        groups = kept
+      }
+    }
+    { const seenRouteKeys = new Set(); groups = groups.filter((g) => { if (seenRouteKeys.has(g.routeKey)) { log(`${routeKey}: skipping duplicate custom route ${g.routeKey} (same protocol, different endpoint)`); return false } seenRouteKeys.add(g.routeKey); return true }) }
     const changed = !entriesEqual(existing, merged.entries)
     let customSummary = { inserted: [], updated: [], removed: [] }
     const hasStaleCustom = editor.configuration().some((c) => typeof c.entry?.options?.id === 'string' && c.entry.options.id.startsWith(`${CUSTOM_ROW_ID_PREFIX}${routeKey.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-`))
-    if (changed) await writeModels(target, merged.entries)
+    // Custom rows first: if the dict write then fails, the model is
+    // served by its custom row and the old dict entry is harmless.
     // Without apiGroup data (models.dev fallback, or a listing that lost
     // its api info) the custom-row set is unknown: never treat existing
     // rows as stale in that case.
@@ -438,6 +511,7 @@ export function createSync(deps) {
     if (groups.length > 0 || (cleanupStale && hasStaleCustom)) {
       customSummary = await syncCustomRows(routeKey, profile, groups, ctx.registered, ctx.directory.get(routeKey), cleanupStale)
     }
+    if (changed) await writeModels(target, merged.entries)
     if (failStreak.delete(routeKey)) log(`${routeKey}: refresh recovered`)
     const identities = upstream.filter((c) => c && typeof c.id === 'string' && typeof c.canonicalId === 'string').map((c) => ({ id: c.id, canonicalId: c.canonicalId }))
     const prevIdentities = ctx.previousIdentities?.get(routeKey) ?? []
@@ -457,7 +531,7 @@ export function createSync(deps) {
       custom: customSummary, count: merged.entries.length, identities, renames,
     }
     if (changed || customSummary.inserted.length > 0 || customSummary.removed.length > 0 || merged.skippedNewIds.length > 0) {
-      log(`${routeKey}: ${source} -> ${merged.entries.length} models (+${merged.addedIds.length} -${merged.removedIds.length})${merged.skippedNewIds.length > 0 ? `, ${merged.skippedNewIds.length} new ids need a protocol custom row` : ''}${customSummary.inserted.length > 0 ? `, custom rows: ${customSummary.inserted.join(', ')}` : ''}`)
+      log(`${routeKey}: ${source} -> ${merged.entries.length} models (+${merged.addedIds.length} -${merged.removedIds.length})${merged.skippedNewIds.length > 0 ? `, ${merged.skippedNewIds.length} new ids via custom rows` : ''}${customSummary.inserted.length > 0 ? `, custom rows: ${customSummary.inserted.join(', ')}` : ''}`)
     }
     return summary
   }
@@ -501,7 +575,7 @@ export function createSync(deps) {
           } else if (devSubset && wanted.every((id) => Array.isArray(devSubset[id]))) {
             // 304: reuse the subset persisted last cycle.
             for (const [devId, cores] of Object.entries(devSubset)) {
-              if (Array.isArray(cores)) devProviders.set(devId, new Map(cores.filter((c) => c && typeof c.id === 'string').map((c) => [c.id, c])))
+              if (Array.isArray(cores)) devProviders.set(devId, new Map(cores.map((c) => sanitizeCore(c)).filter(Boolean).map((c) => [c.id, c])))
             }
           } else {
             // 304 but nothing cached for at least one wanted provider:
@@ -531,15 +605,17 @@ export function createSync(deps) {
       }
       const allRenames = results.flatMap((r) => Array.isArray(r.renames) ? r.renames : [])
       let migrations = []
+      let migrationFailed = false
       try { migrations = await migrateReferences(allRenames) }
-      catch (err) { log(`reference migration failed: ${err?.message ?? err}`) }
-      const routesCache = { ...(isPlainObject(cache.routes) ? cache.routes : {}) }
+      catch (err) { migrationFailed = true; log(`reference migration failed: ${err?.message ?? err}`) }
+      const targetKeys = new Set(targets.map((t) => t.routeKey))
+      const routesCache = Object.fromEntries(Object.entries(isPlainObject(cache.routes) ? cache.routes : {}).filter(([k]) => targetKeys.has(k)))
       for (const r of results) {
         if (!r.ok || r.skipped) continue
         const prior = routesCache[r.routeKey] ?? {}
         routesCache[r.routeKey] = {
           at: new Date().toISOString(), source: r.source, count: r.count, added: r.added, removed: r.removed, skippedNew: r.skippedNew,
-          identities: Array.isArray(r.identities) && r.identities.length > 0 ? r.identities : prior.identities,
+          identities: !migrationFailed && Array.isArray(r.identities) && r.identities.length > 0 ? r.identities : prior.identities,
         }
       }
       saveCache({ version: 1, etag: devEtag, dev: devSubset, updatedAt: new Date().toISOString(), routes: routesCache, lastResults: results, migrations })

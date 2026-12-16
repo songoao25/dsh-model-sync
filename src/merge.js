@@ -62,7 +62,18 @@ export function mergeRouteModels({ existing = [], upstream = [], catalogIds = nu
     if (core.contextWindow !== undefined) merged.contextWindow = core.contextWindow
     if (core.maxTokens !== undefined) merged.maxTokens = core.maxTokens
     if (core.input !== undefined) merged.input = core.input
-    if (core.reasoningEfforts !== undefined) merged.reasoningEfforts = core.reasoningEfforts
+    // Catalog-known survivors ride the installed catalog's reasoning map;
+    // an upstream effort list must not narrow it unless the entry already
+    // declares its own levels, in which case union (upstream cannot
+    // silently drop a level). Unknown/hand models adopt upstream levels.
+    const catalogKnown = catalogIds !== null && catalogIds.has(prior.id)
+    if (core.reasoningEfforts !== undefined) {
+      if (prior.reasoningEfforts !== undefined && prior.reasoningEfforts !== null && typeof prior.reasoningEfforts === 'object') {
+        merged.reasoningEfforts = { ...prior.reasoningEfforts, ...core.reasoningEfforts }
+      } else if (!catalogKnown) {
+        merged.reasoningEfforts = core.reasoningEfforts
+      }
+    }
     entries.push(merged)
     seen.add(id)
   }
@@ -74,7 +85,7 @@ export function mergeRouteModels({ existing = [], upstream = [], catalogIds = nu
     // served inline on a multi-protocol route (the adapter cannot infer
     // its protocol). Move it to the skipped/custom path instead of
     // keeping a broken entry in the table.
-    if (!canAddNew && catalogIds !== null && !catalogIds.has(entry.id)) {
+    if (!canAddNew && catalogIds !== null && !catalogIds.has(entry.id) && core.apiGroup) {
       skippedNewIds.push(entry.id)
       skippedCores.push(core)
       seen.add(entry.id)
@@ -86,7 +97,11 @@ export function mergeRouteModels({ existing = [], upstream = [], catalogIds = nu
     if (seen.has(core.id)) continue
     const known = catalogIds !== null && catalogIds.has(core.id)
     if (known || canAddNew) {
-      entries.push({ id: core.id, ...coreFieldsOf(core) })
+      const fields = coreFieldsOf(core)
+      // Catalog-known additions ride the installed entry's reasoning map;
+      // declaring a subset here would pin the rest to null.
+      if (known && catalogIds !== null) delete fields.reasoningEfforts
+      entries.push({ id: core.id, ...fields })
       addedIds.push(core.id)
       seen.add(core.id)
     } else {

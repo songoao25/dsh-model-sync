@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-16
+
+Independent adversarial audit (trust / runtime / long-run) fixes:
+
+- Custom-row endpoints are validated (`saneHttpsBaseURL`: https or loopback http, no userinfo/query/fragment) and pinned to the listing's registrable domain, so a hostile listing cannot redirect a copied credential reference off-domain.
+- Named-but-unresolved credentials no longer fall through to keyless listing adoption.
+- Live listings are deduped (case-insensitive) before trust checks with a 5000-model cap; deprecated/non-chat types (embeddings, reranking, evaluation, realtime, extraction) filtered case-insensitively; image modalities restricted to known raster corrigible types; `maxTokens > contextWindow` dropped.
+- Slug-prefix collision fixed: stale custom-row cleanup verifies the row's own provider/api mapping (opencode vs opencode-go). Custom rows now write before the dictionary; deleted routes are never resurrected by a racing write.
+- Migration failures no longer advance cached identities (renames stay retryable); credential/discover calls time out; ALS escape re-resolves the HMR service per write and stops after dispose; cache writes are atomic and version-checked; plugin.log rotates at 1 MiB.
+- Manual-listing providers (OpenRouter/Fireworks) synthesize apiGroup from the listing plan so new ids can land; models differing only by endpoint no longer collide silently; reasoning efforts union instead of narrowing; lib drift guarded by test.
+
 ## [0.4.1] - 2026-12-16
 
 ### Fixed

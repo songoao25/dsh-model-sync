@@ -120,7 +120,7 @@ describe('mergeRouteModels additions, removals and skips', () => {
 
   it('evicts a surviving entry that the catalog does not know into the skipped path', () => {
     const existing = [makeExisting({ id: 'outsider', name: 'Outsider Hand' })]
-    const core = makeCore({ id: 'outsider', name: 'Outsider Upstream' })
+    const core = makeCore({ id: 'outsider', name: 'Outsider Upstream', apiGroup: { api: 'openai-completions', baseURL: 'https://example.com/v1' } })
     const { entries, skippedNewIds, skippedCores, removedIds } = mergeRouteModels({
       existing,
       upstream: [core],
@@ -131,6 +131,18 @@ describe('mergeRouteModels additions, removals and skips', () => {
     assert.deepEqual(skippedNewIds, ['outsider'])
     assert.deepEqual(skippedCores, [core])
     assert.deepEqual(removedIds, ['outsider'])
+  })
+
+  it('keeps a catalog outsider inline when its core has no apiGroup to relocate it with', () => {
+    const existing = [makeExisting({ id: 'outsider', name: 'Outsider Hand' })]
+    const { entries, skippedNewIds } = mergeRouteModels({
+      existing,
+      upstream: [makeCore({ id: 'outsider', name: 'Outsider Upstream' })],
+      catalogIds: new Set(['known-a']),
+      canAddNew: false,
+    })
+    assert.deepEqual(entries.map((e) => e.id), ['outsider'])
+    assert.deepEqual(skippedNewIds, [])
   })
 
   it('keeps surviving entries when catalogIds is null even if canAddNew is false', () => {

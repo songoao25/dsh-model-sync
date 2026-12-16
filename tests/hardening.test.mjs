@@ -176,3 +176,60 @@ describe('v0.4 hardening', () => {
     } finally { rmSync(cacheDir, { recursive: true, force: true }) }
   })
 })
+describe('v0.5 hardening', () => {
+  it('catalog-known survivors without a declaration keep catalog reasoning', async () => {
+    const { mergeRouteModels } = await import('../src/merge.js')
+    const core = { id: 'x1', name: 'X1', reasoningEfforts: { low: 'low' } }
+    const merged = mergeRouteModels({ existing: [{ id: 'x1', name: 'X1' }], upstream: [core], catalogIds: new Set(['x1']), canAddNew: false })
+    assert.equal(merged.entries[0].reasoningEfforts, undefined)
+    const merged2 = mergeRouteModels({ existing: [{ id: 'x1', name: 'X1', reasoningEfforts: { low: 'low', max: 'max' } }], upstream: [core], catalogIds: new Set(['x1']), canAddNew: false })
+    assert.deepEqual(merged2.entries[0].reasoningEfforts, { low: 'low', max: 'max' })
+  })
+
+  it('sanitizeName strips bidi and control characters', async () => {
+    const { sanitizeName } = await import('../src/sanitize.js')
+    assert.equal(sanitizeName('A\u202Evil\u0007Name', 'x'), 'AvilName')
+  })
+})
+describe('v0.5 trust hardening', () => {
+  it('rejects unsafe custom-row base URLs and dot-segment ids', async () => {
+    const { saneHttpsBaseURL, sanitizeModelId } = await import('../src/sanitize.js')
+    assert.equal(saneHttpsBaseURL('http://evil.example/v1'), undefined)
+    assert.equal(saneHttpsBaseURL('https://user:pass@api.example/v1'), undefined)
+    assert.equal(saneHttpsBaseURL('https://api.example/v1?key=1'), undefined)
+    assert.equal(saneHttpsBaseURL('https://api.example/v1/'), 'https://api.example/v1')
+    assert.equal(saneHttpsBaseURL('http://127.0.0.1:8080/v1'), 'http://127.0.0.1:8080/v1')
+    assert.equal(sanitizeModelId('a/../b'), undefined)
+    assert.equal(sanitizeModelId('a/./b'), undefined)
+    assert.equal(sanitizeModelId('a/b-c_d'), 'a/b-c_d')
+  })
+
+  it('unknown image mime does not grant image input; maxTokens above context is dropped', async () => {
+    const { sanitizeCore } = await import('../src/sanitize.js')
+    const c = sanitizeCore({ id: 'm', name: 'M', contextWindow: 1000, maxTokens: 20000000, input: ['text', 'image/anything'] })
+    assert.deepEqual(c.input, ['text'])
+    assert.equal(c.maxTokens, undefined)
+    assert.equal(c.contextWindow, 1000)
+  })
+
+  it('live duplicate ids collapse before trust checks', () => {
+    const cores = parseLiveListing('openai-completions', { data: Array.from({ length: 1000 }, () => ({ id: 'dup', name: 'Dup' })) })
+    assert.equal(cores.length, 1)
+  })
+
+  it('embeddings type and Deprecated status are filtered case-insensitively', () => {
+    const cores = parseLiveListing('openai-completions', { data: [
+      { id: 'e1', type: 'embeddings' },
+      { id: 'd1', type: 'chat', status: 'Deprecated' },
+      { id: 'ok1', type: 'chat' },
+    ] })
+    assert.deepEqual(cores.map((c) => c.id), ['ok1'])
+  })
+})
+describe('lib drift guard', () => {
+  it('built lib exposes the trust hardening helpers', async () => {
+    const lib = await import('../lib/sanitize.js')
+    assert.equal(typeof lib.saneHttpsBaseURL, 'function')
+    assert.equal(typeof lib.sanitizeReasoningEfforts, 'function')
+  })
+})

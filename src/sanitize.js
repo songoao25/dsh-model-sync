@@ -3,7 +3,7 @@
 // here first: listings are untrusted input (a compromised or buggy mirror
 // must not be able to write arbitrary shapes into the profile patch).
 
-const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._\-/:@]{0,189}$/
+const ID_PATTERN = /^~?[A-Za-z0-9][A-Za-z0-9._\-/:@]{0,189}$/
 
 /** Return a trimmed model id, or undefined when it cannot be a route id. */
 export function sanitizeModelId(value) {
@@ -11,13 +11,14 @@ export function sanitizeModelId(value) {
   const id = value.trim()
   if (!ID_PATTERN.test(id)) return undefined
   if (id.includes('//') || id.endsWith('/')) return undefined
+  if (id.split('/').some((seg) => seg === '.' || seg === '..')) return undefined
   return id
 }
 
 /** Return a one-line display name, falling back to the id. */
 export function sanitizeName(value, fallbackId) {
   if (typeof value === 'string') {
-    const name = value.replace(/\s+/g, ' ').trim().slice(0, 200)
+    const name = value.replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g, '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
     if (name.length > 0) return name
   }
   return fallbackId
@@ -37,6 +38,8 @@ export function saneCapacity(value) {
  * plain words ('image'). Returns undefined when the source says nothing
  * recognizable, so callers keep whatever the existing entry declared.
  */
+const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/heic', 'image/heif', 'image/bmp', 'image/tiff', 'image/tif'])
+
 export function normalizeInputModalities(value) {
   const list = Array.isArray(value) ? value : (value && Array.isArray(value.input) ? value.input : undefined)
   if (list === undefined) return undefined
@@ -46,7 +49,7 @@ export function normalizeInputModalities(value) {
     if (typeof item !== 'string') continue
     const v = item.trim().toLowerCase()
     if (v === 'text' || v.startsWith('text/')) text = true
-    if (v === 'image' || v.startsWith('image/')) image = true
+    if (v === 'image' || IMAGE_MIMES.has(v)) image = true
   }
   if (!text && !image) return undefined
   return image ? ['text', 'image'] : ['text']
@@ -54,7 +57,7 @@ export function normalizeInputModalities(value) {
 
 // Listing `type` values that are not chat models. Absent type means chat
 // on the endpoints that omit it (plain OpenAI-style listings).
-const NON_CHAT_TYPES = new Set(['embedding', 'decision', 'image', 'speech', 'audio', 'video', 'transcription', 'moderation', 'rerank', 'classifier'])
+const NON_CHAT_TYPES = new Set(['embedding', 'embeddings', 'decision', 'decisions', 'image', 'images', 'speech', 'audio', 'video', 'transcription', 'transcriptions', 'moderation', 'moderations', 'rerank', 'reranks', 'reranking', 'classifier', 'classifiers', 'evaluation', 'evaluations', 'realtime', 'extraction', 'extractions'])
 
 /** True when a listing type (if the source reports one) is a chat model. */
 export function isChatType(type) {
@@ -91,6 +94,24 @@ export function sanitizeReasoningEfforts(value) {
 }
 
 /**
+ * Validate an upstream-reported base URL for a custom provider row:
+ * https only (http allowed only on loopback), no userinfo/query/
+ * fragment, sane host. Anything else returns undefined and the model
+ * is skipped for custom-row purposes — an unchecked baseURL would
+ * copy the route's credential reference to an arbitrary endpoint.
+ */
+export function saneHttpsBaseURL(value) {
+  if (typeof value !== 'string' || value.length > 500) return undefined
+  let url
+  try { url = new URL(value) } catch { return undefined }
+  const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '::1'
+  if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) return undefined
+  if (url.username || url.password || url.search || url.hash) return undefined
+  if (!/^[A-Za-z0-9.-]+$/.test(url.hostname) && !loopback) return undefined
+  return value.replace(/\/+$/, '')
+}
+
+/**
  * Turn one raw upstream record into a sanitized core:
  * { id, name, contextWindow?, maxTokens?, input?, type?, apiGroup? }.
  * Returns undefined for records without a usable id.
@@ -107,12 +128,17 @@ export function sanitizeCore(raw) {
   const input = normalizeInputModalities(raw.input)
   if (input !== undefined) core.input = input
   if (typeof raw.type === 'string' && raw.type.length > 0) core.type = raw.type
-  if (typeof raw.canonicalId === 'string' && raw.canonicalId.length > 0) core.canonicalId = raw.canonicalId.slice(0, 200)
+  const canonicalId = sanitizeModelId(raw.canonicalId)
+  if (canonicalId !== undefined) core.canonicalId = canonicalId
   if (raw.apiGroup && typeof raw.apiGroup === 'object') {
     const { api, baseURL } = raw.apiGroup
-    if (typeof api === 'string' && api.length > 0 && typeof baseURL === 'string' && baseURL.length > 0) {
-      core.apiGroup = { api, baseURL }
+    const safeBase = saneHttpsBaseURL(baseURL)
+    if (typeof api === 'string' && api.length > 0 && safeBase !== undefined) {
+      core.apiGroup = { api, baseURL: safeBase }
     }
+  }
+  if (core.contextWindow !== undefined && core.maxTokens !== undefined && core.maxTokens > core.contextWindow) {
+    delete core.maxTokens
   }
   const efforts = sanitizeReasoningEfforts(raw.reasoningEfforts)
   if (efforts !== undefined) core.reasoningEfforts = efforts

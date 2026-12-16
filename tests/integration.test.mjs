@@ -126,12 +126,12 @@ const LIVE_BODY = {
       id: 'catalog-outsider',
       name: 'Outsider Upstream',
       recommended_api: 'chat-completions',
-      api: { 'chat-completions': { base_url: 'https://outsider.example/v1' } },
+      api: { 'chat-completions': { base_url: 'https://outsider.opencode.ai/v1' } },
     },
     {
       id: 'unknown-new',
       name: 'Unknown New',
-      api: { 'anthropic-messages': { base_url: 'https://unknown.example/anthropic' } },
+      api: { 'anthropic-messages': { base_url: 'https://unknown.opencode.ai/anthropic' } },
     },
   ],
 }
@@ -177,13 +177,13 @@ describe('syncAll integration with fake dependencies', () => {
       assert.equal(openaiRow.name, '@deepseek-ai/dsh-llm-pi-ai/provider')
       assert.equal(openaiRow.config.provider, 'opencode-go-openai')
       assert.equal(openaiRow.config.api, 'openai-completions')
-      assert.equal(openaiRow.config.baseURL, 'https://outsider.example/v1')
+      assert.equal(openaiRow.config.baseURL, 'https://outsider.opencode.ai/v1')
       assert.equal(openaiRow.config.apiKeyEnv, 'TEST_OPENCODE_GO_KEY')
       assert.equal(openaiRow.config.displayName, 'OpenCode Go (OpenAI-compatible)')
       assert.deepEqual(openaiRow.config.models, [{ id: 'catalog-outsider', name: 'Outsider Upstream' }])
       const anthropicRow = world.customRows.get('model-sync-opencode-go-anthropic')
       assert.equal(anthropicRow.config.api, 'anthropic-messages')
-      assert.equal(anthropicRow.config.baseURL, 'https://unknown.example/anthropic')
+      assert.equal(anthropicRow.config.baseURL, 'https://unknown.opencode.ai/anthropic')
       assert.deepEqual(anthropicRow.config.models, [{ id: 'unknown-new', name: 'Unknown New' }])
 
       // openai-codex has no live/dev source and stays byte-identical.

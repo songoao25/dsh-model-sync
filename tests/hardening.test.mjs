@@ -128,3 +128,16 @@ describe('off-only reasoning declaration guard', () => {
     assert.deepEqual(sanitizeReasoningEfforts({ toggle: true, effort: ['high'] }), { off: null, high: 'high' })
   })
 })
+describe('compat gating', () => {
+  it('merge survivors never gain thinkingFormat compat; completions custom rows do', async () => {
+    const { mergeRouteModels, groupCustomCores } = await import('../src/merge.js')
+    const core = { id: 'x1', name: 'X1', reasoningEfforts: { low: 'low' }, compat: { thinkingFormat: 'deepseek' } }
+    const merged = mergeRouteModels({ existing: [{ id: 'x1', name: 'X1' }], upstream: [core], canAddNew: true })
+    assert.equal(merged.entries[0].compat, undefined)
+    assert.deepEqual(merged.entries[0].reasoningEfforts, { low: 'low' })
+    const groups = groupCustomCores('opencode-go', [{ ...core, apiGroup: { api: 'openai-completions', baseURL: 'https://x/v1' } }])
+    assert.deepEqual(groups[0].cores[0].compat, { thinkingFormat: 'deepseek' })
+    const anthropicGroups = groupCustomCores('opencode-go', [{ ...core, apiGroup: { api: 'anthropic-messages', baseURL: 'https://x/v1' } }])
+    assert.equal(anthropicGroups[0].cores[0].compat, undefined)
+  })
+})

@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-16
+
+### Fixed
+
+- `compat.thinkingFormat` from upstream is now only written on `openai-completions` custom rows. Writing it onto catalog survivors whose protocol is Anthropic Messages made DSH reject the whole route config. Main-table survivors keep their existing compat/catalog defaults.
+
 ## [0.3.1] - 2026-12-16
 
 ### Fixed

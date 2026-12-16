@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-16
+
+Second adversarial round: provider coverage matrix for all 44 pi-ai providers (33 live-first, 6 models.dev-only, 5 follow DSH releases), writer-lock timeout retries, models.dev 304-without-cache unconditional refetch, templated baseURL live guard, models.dev canonical identities.
+
 ## [0.3.3] - 2026-12-16
 
 ### Fixed

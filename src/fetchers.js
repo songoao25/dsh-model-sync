@@ -216,6 +216,7 @@ export function parseModelsDevProvider(provider) {
       maxTokens: capacityOf(entry.limit?.output),
       input: normalizeInputModalities(entry.modalities),
       type: typeof entry.type === 'string' ? entry.type : undefined,
+      canonicalId: typeof entry.canonical_model_id === 'string' ? entry.canonical_model_id : undefined,
     })
     if (core) out.set(id, core)
   }

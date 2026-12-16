@@ -64,7 +64,7 @@ export function resolvePlan(routeKey, profile, dirEntry, config) {
   if (isCatalog && table) {
     const listingApi = profileApi ?? table.listingApi
     const listingBaseURL = profileBase ?? table.listingBaseURL ?? dirBaseURL(dirEntry)
-    const liveMode = table.live !== 'none' && listingApi && listingBaseURL && LISTABLE_PROTOCOLS.has(listingApi) ? table.live : 'none'
+    const liveMode = table.live !== 'none' && listingApi && listingBaseURL && !listingBaseURL.includes('{') && LISTABLE_PROTOCOLS.has(listingApi) ? table.live : 'none'
     return {
       isCatalog: true,
       liveMode,
@@ -131,8 +131,8 @@ export function createSync(deps) {
       if (delays[i] > 0) await new Promise((r) => setTimeout(r, delays[i]))
       try { return await runOutsideTransaction(fn) } catch (err) {
         lastErr = err
-        if (!/HMR transactions cannot be nested/.test(String(err?.message ?? err))) throw err
-        log(`${label}: HMR transaction busy, retrying`)
+        if (!/HMR transactions cannot be nested|timed out waiting for the writer lock|writer lock/i.test(String(err?.message ?? err))) throw err
+        log(`${label}: config writer busy, retrying`)
       }
     }
     throw lastErr
@@ -498,10 +498,19 @@ export function createSync(deps) {
           if (result.changed) {
             devProviders = result.providers
             devSubset = Object.fromEntries([...result.providers.entries()].map(([id, map]) => [id, [...map.values()]]))
-          } else if (devSubset) {
+          } else if (devSubset && wanted.every((id) => Array.isArray(devSubset[id]))) {
             // 304: reuse the subset persisted last cycle.
             for (const [devId, cores] of Object.entries(devSubset)) {
               if (Array.isArray(cores)) devProviders.set(devId, new Map(cores.filter((c) => c && typeof c.id === 'string').map((c) => [c.id, c])))
+            }
+          } else {
+            // 304 but nothing cached for at least one wanted provider:
+            // refetch once without the etag instead of syncing blind.
+            const retry = await fetchDev(wanted, undefined)
+            devEtag = retry.etag ?? devEtag
+            if (retry.changed) {
+              devProviders = retry.providers
+              devSubset = Object.fromEntries([...retry.providers.entries()].map(([id, map]) => [id, [...map.values()]]))
             }
           }
         } catch (err) { log(`models.dev fetch failed: ${err?.message ?? err}`) }

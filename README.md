@@ -27,6 +27,8 @@ loader applies them as volatile updates, so the next request already
 uses the new table. A write is atomic: if it fails, the whole change
 rolls back and the old table keeps serving.
 
+Full per-provider matrix (all 44 pi-ai providers, live/models.dev/not-refreshed): [docs/PROVIDER-COVERAGE.md](docs/PROVIDER-COVERAGE.md). The plugin only syncs routes configured in your profile; subscription/OAuth-only catalogs (openai-codex, github-copilot, …) follow DSH releases by design.
+
 ## Where the models come from
 
 Per route, in this priority order:

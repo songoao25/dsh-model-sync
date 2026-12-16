@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseLiveListing } from '../src/fetchers.js'
+import { parseLiveListing, parseModelsDevProvider } from '../src/fetchers.js'
 import { sanitizeReasoningEfforts } from '../src/sanitize.js'
 import { createSync } from '../src/sync.js'
 import { sanitizeConfig } from '../src/index.js'
@@ -139,5 +139,40 @@ describe('compat gating', () => {
     assert.deepEqual(groups[0].cores[0].compat, { thinkingFormat: 'deepseek' })
     const anthropicGroups = groupCustomCores('opencode-go', [{ ...core, apiGroup: { api: 'anthropic-messages', baseURL: 'https://x/v1' } }])
     assert.equal(anthropicGroups[0].cores[0].compat, undefined)
+  })
+})
+describe('v0.4 hardening', () => {
+  it('models.dev cores carry canonical identity', () => {
+    const map = parseModelsDevProvider({ models: { 'm-x': { name: 'M X', canonical_model_id: 'meta/m-x', limit: { context: 1000, output: 100 } } } })
+    assert.equal(map.get('m-x').canonicalId, 'meta/m-x')
+  })
+
+  it('templated catalog baseURL disables live listing', async () => {
+    const { resolvePlan } = await import('../src/sync.js')
+    const plan = resolvePlan('openai', { baseURL: 'https://{resource}.openai.azure.com/openai/deployments/{deployment}' }, { declared: false }, { modelsDev: true })
+    assert.equal(plan.liveMode, 'none')
+  })
+
+  it('writer-lock timeouts are retried like HMR nesting', async () => {
+    const cacheDir = mkdtempSync(join(tmpdir(), 'dms-lock-'))
+    let attempts = 0
+    const editor = {
+      configuration: () => [{ entry: { options: { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai' } }, inherited: {}, override: { providers: { 'opencode-go': { apiKeyEnv: 'K', models: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }] } } } }],
+      editRow: async (entry, change) => { attempts++; if (attempts === 1) throw new Error('atomic-write: timed out waiting for the writer lock at /x/package.json.lock'); change({ providers: { 'opencode-go': { apiKeyEnv: 'K', models: [] } } }, {}) },
+      insert: async () => {}, remove: async () => {},
+    }
+    try {
+      const sync = createSync({
+        config: sanitizeConfig({}), editor,
+        llm: { discoverModels: async () => [{ id: 'a' }, { id: 'b' }], listConfigurableProviders: () => [], listProviders: () => ['opencode-go'] },
+        credentials: { resolve: async () => 'k' }, cacheDir,
+        fetchLive: async () => ({ data: [{ id: 'a', name: 'A2' }, { id: 'b', name: 'B2' }, { id: 'c', name: 'C' }] }),
+        fetchDev: async () => ({ changed: true, providers: new Map() }),
+      })
+      const res = await sync.syncAll('lock-test')
+      const r = res.results.find((x) => x.routeKey === 'opencode-go')
+      assert.equal(r.ok, true)
+      assert.ok(attempts >= 2)
+    } finally { rmSync(cacheDir, { recursive: true, force: true }) }
   })
 })

@@ -10,6 +10,7 @@ describe('sanitizeConfig defaults', () => {
       enabled: true,
       intervalHours: 6,
       timeoutMs: 15000,
+      retryMinutes: 10,
       routes: [],
       skipRoutes: [],
       customRows: true,

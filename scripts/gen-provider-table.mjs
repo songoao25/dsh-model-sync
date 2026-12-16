@@ -115,7 +115,10 @@ for (const file of files) {
   }
   let providerJs = ''
   try { providerJs = readFileSync(join(providersDir, `${providerId}.js`), 'utf8') } catch { /* hints stay empty */ }
+  const nameMatch = providerJs.match(/\bname:\s*['"]([^'"]+)['"]/)
+  const displayName = nameMatch ? nameMatch[1] : undefined
   table[providerId] = {
+    ...(displayName ? { displayName } : {}),
     multiProtocol: apis.length > 1,
     chatCount: chat.length,
     live,

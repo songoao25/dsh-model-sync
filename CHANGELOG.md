@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-16
+
+Hardening after an adversarial audit of the OpenCode Go Muse Ember / DeepSeek 1214 incident.
+
+### Fixed
+
+- A failed live listing no longer falls back to models.dev for routes that have a live plan. models.dev lacks apiGroup data; using it as a replacement could delete the plugin's custom provider rows (Fast / Muse Ember 1.1) as "stale". models.dev is now only field enrichment for live routes and a source for routes with no live plan.
+- Live listings marked `status: deprecated` are now filtered; `canonical_id` is preserved in cache identities.
+- Routes with no automatic source (e.g. openai-codex) report `skipped` instead of a failure, so retry scheduling and logs reflect real failures only.
+- Failed routes now get a scheduled retry (default 10 minutes, exponential to 4 h max) instead of waiting for the next 6 h interval. The dead `turn/end` retry hook was removed.
+- Custom provider rows use the provider's human display name (OpenCode Go) instead of its route key.
+- Added safe model-reference migration for renames whose `canonical_id` matches an old id: `agent-default-model` and subagent `allowedModels` are updated through configEditor after the new provider row exists.
+
+### Tests
+
+- 142 tests (3 new adversarial cases): live deprecated filtering + canonical id, provider display names, live-failure fallback cannot delete custom rows.
+
 ## [0.1.0] - 2026-12-16
 
 First release. Keeps `llm-pi-ai` route model tables in sync with upstream

@@ -79,6 +79,7 @@ export function sanitizeCore(raw) {
   const input = normalizeInputModalities(raw.input)
   if (input !== undefined) core.input = input
   if (typeof raw.type === 'string' && raw.type.length > 0) core.type = raw.type
+  if (typeof raw.canonicalId === 'string' && raw.canonicalId.length > 0) core.canonicalId = raw.canonicalId.slice(0, 200)
   if (raw.apiGroup && typeof raw.apiGroup === 'object') {
     const { api, baseURL } = raw.apiGroup
     if (typeof api === 'string' && api.length > 0 && typeof baseURL === 'string' && baseURL.length > 0) {

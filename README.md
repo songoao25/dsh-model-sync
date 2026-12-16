@@ -18,9 +18,9 @@ Chinese documentation: [README.zh-CN.md](README.zh-CN.md).
 - **Every 6 hours by default** (`intervalHours`), plus:
 - **Credential changes** — when a credential reference updates, sync runs
   again about 5 s later (debounced).
-- **Turn-end retry (best-effort)** — if no sync has succeeded in the last
-  10 minutes, the end of a turn retries once. This covers the HMR quirk
-  described below; it never blocks your turn.
+- **Failure retry** — failed routes retry after 10 minutes, then 15/30/60/240
+  minutes (configurable via `retryMinutes`; 0 disables). Routes with no
+  automatic source are skipped, not treated as failures.
 
 Writes go through `configEditor` (`editRow` / `insert` / `remove`). The
 loader applies them as volatile updates, so the next request already
@@ -33,11 +33,12 @@ Per route, in this priority order:
 
 1. **The provider's live listing** — the route's own endpoint, when its
    protocol, base URL, and credential can be resolved.
-2. **models.dev** — an exact-name provider match may replace the whole
-   table. An alias match (same endpoint, different id) only fills in
-   missing fields for ids you already have; it never introduces new ids.
-3. **Your configured entries** — kept as-is when neither source produced
-   a usable list.
+2. **models.dev** — for routes with no live plan only. It enriches fields and
+   adds catalog entries but never drives custom-row deletion (it has no
+   apiGroup data). Routes with a live plan never fall back to a full
+   models.dev rewrite when the live call fails; the old table is kept.
+3. **Your configured entries** — kept as-is when no source produced a
+   usable list.
 
 Guardrails, so one bad response cannot wreck a table:
 

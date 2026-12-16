@@ -32,6 +32,7 @@ export function sanitizeConfig(config) {
     enabled: raw.enabled !== false,
     intervalHours: numberIn(raw.intervalHours, 6, 0, 168),
     timeoutMs: Math.round(numberIn(raw.timeoutMs, 15000, 1000, 120000)),
+    retryMinutes: numberIn(raw.retryMinutes, 10, 0, 1440),
     routes: stringArray(raw.routes),
     skipRoutes: stringArray(raw.skipRoutes),
     customRows: raw.customRows !== false,
@@ -66,15 +67,37 @@ export default {
     })
     let disposed = false
     let credentialTimer
+    let retryTimer
+    let retryCount = 0
     let lastOkAt = 0
-    const run = (reason) => sync.syncAll(reason)
-      .then((res) => { if (res?.results?.some((r) => r.ok)) lastOkAt = Date.now(); return res })
-      .catch((err) => fileLog(`sync (${reason}) failed: ${err?.message ?? err}`))
+    const clearRetry = () => { if (retryTimer) { clearTimeout(retryTimer); retryTimer = undefined } }
+    const scheduleRetry = (res) => {
+      clearRetry()
+      if (!res || !Array.isArray(res.results)) return
+      const failed = res.results.filter((r) => r.ok === false)
+      if (failed.length === 0 || cfg.retryMinutes <= 0) { retryCount = 0; return }
+      retryCount += 1
+      const minutes = Math.min(cfg.retryMinutes * 2 ** Math.min(retryCount - 1, 3), 240)
+      retryTimer = setTimeout(() => { retryTimer = undefined; if (!disposed) void run('retry') }, minutes * 60000)
+      if (typeof retryTimer.unref === 'function') retryTimer.unref()
+      fileLog(`retry in ${minutes}m for failed routes: ${failed.map((r) => r.routeKey).join(', ')}`)
+    }
+    const run = async (reason) => {
+      try {
+        const res = await sync.syncAll(reason)
+        if (res?.results?.some((r) => r.ok)) lastOkAt = Date.now()
+        scheduleRetry(res)
+        return res
+      } catch (err) {
+        fileLog(`sync (${reason}) failed: ${err?.message ?? err}`)
+        scheduleRetry({ results: [{ ok: false, routeKey: 'sync' }] })
+      }
+    }
     // Startup sync is deferred and asynchronous: apply() sits on the host
     // boot path, and the previous tables keep serving until it lands.
     const kickoff = setTimeout(() => { if (!disposed) void run('startup') }, 2000)
     if (typeof kickoff.unref === 'function') kickoff.unref()
-    ctx.effect(() => () => { disposed = true; clearTimeout(kickoff); if (credentialTimer) clearTimeout(credentialTimer) }, 'dsh-model-sync: timers')
+    ctx.effect(() => () => { disposed = true; clearTimeout(kickoff); clearRetry(); if (credentialTimer) clearTimeout(credentialTimer) }, 'dsh-model-sync: timers')
     if (cfg.intervalHours > 0) {
       ctx.interval(Math.round(cfg.intervalHours * 3600 * 1000), () => { if (!disposed) void run('timer') })
     }
@@ -86,18 +109,7 @@ export default {
         if (typeof credentialTimer.unref === 'function') credentialTimer.unref()
       }), 'dsh-model-sync: credential listener')
     } catch { /* event surface differs; interval sync still covers it */ }
-    // Timers registered while this plugin was applied inside an HMR
-    // transaction inherit that transaction's AsyncLocalStorage context,
-    // so configEditor writes from them reject as nested. A turn-end
-    // event fires from the agent runtime in a clean context; use the
-    // first one after a skipped/failed sync to retry there.
-    try {
-      ctx.effect(() => ctx.on('turn/end', () => {
-        if (disposed) return
-        if (Date.now() - lastOkAt > 10 * 60 * 1000) void run('turn-end')
-      }), 'dsh-model-sync: turn-end retry')
-    } catch { /* no event surface; interval sync still covers it */ }
     fileLog(`active (interval ${cfg.intervalHours}h, timeout ${cfg.timeoutMs}ms)`)
-    return () => { disposed = true; clearTimeout(kickoff); if (credentialTimer) clearTimeout(credentialTimer) }
+    return () => { disposed = true; clearTimeout(kickoff); clearRetry(); if (credentialTimer) clearTimeout(credentialTimer) }
   },
 }

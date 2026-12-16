@@ -233,3 +233,11 @@ describe('lib drift guard', () => {
     assert.equal(typeof lib.sanitizeReasoningEfforts, 'function')
   })
 })
+describe('catalog trust anchor', () => {
+  it('floors trust at half the catalog size', async () => {
+    const { catalogTrustFloor } = await import('../src/merge.js')
+    assert.equal(catalogTrustFloor(31), 16)
+    assert.equal(catalogTrustFloor(0), 0)
+    assert.equal(catalogTrustFloor(undefined), 0)
+  })
+})

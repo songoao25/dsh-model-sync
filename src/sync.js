@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PROVIDER_TABLE } from './provider-table.generated.js'
 import { LISTABLE_PROTOCOLS, buildListingHeaders, fetchJsonBounded, fetchModelsDevSubset, listingUrl, parseLiveListing } from './fetchers.js'
-import { mergeRouteModels, groupCustomCores, syncTrustworthy, entriesEqual, CUSTOM_ROW_ID_PREFIX, customRouteKey, customRowId } from './merge.js'
+import { mergeRouteModels, groupCustomCores, syncTrustworthy, catalogTrustFloor, entriesEqual, CUSTOM_ROW_ID_PREFIX, customRouteKey, customRowId } from './merge.js'
 import { jsonEqual, sanitizeCore } from './sanitize.js'
 
 const DICT_ENTRY_NAME = '@deepseek-ai/dsh-llm-pi-ai'
@@ -451,13 +451,13 @@ export function createSync(deps) {
       failStreak.add(routeKey)
       return { routeKey, ok: false, reason }
     }
+    const catalogIds = plan.isCatalog ? await catalogIdsFor(ctx.ns, routeKey) : null
     const uniqueCount = new Set(upstream.map((c) => String(c.id).toLowerCase())).size
-    if (uniqueCount > 5000 || !syncTrustworthy(existing.length, uniqueCount)) {
+    if (uniqueCount > 5000 || !syncTrustworthy(existing.length, uniqueCount) || uniqueCount < catalogTrustFloor(catalogIds?.size)) {
       if (!failStreak.has(routeKey)) log(`${routeKey}: upstream returned ${uniqueCount} unique models against ${existing.length} configured; treating as a partial listing and keeping the configured table`)
       failStreak.add(routeKey)
       return { routeKey, ok: false, reason: 'untrustworthy listing' }
     }
-    const catalogIds = plan.isCatalog ? await catalogIdsFor(ctx.ns, routeKey) : null
     if (plan.liveMode === 'manual' && plan.listingApi && plan.listingBaseURL) {
       for (const core of upstream) {
         if (!core.apiGroup) core.apiGroup = { api: plan.listingApi, baseURL: plan.listingBaseURL }
@@ -478,6 +478,7 @@ export function createSync(deps) {
     if (plan.listingBaseURL) {
       const registrable = (host) => {
         if (!host) return undefined
+        if (host === 'localhost' || host.includes(':') || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return host
         const parts = host.split('.').filter(Boolean)
         if (parts.length <= 2) return host
         const last = parts[parts.length - 1]

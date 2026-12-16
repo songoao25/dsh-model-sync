@@ -1,5 +1,7 @@
 # dsh-model-sync — design
 
+> **v0.6 notes (2026-12-16):** trust checks are anchored to half the installed catalog size for catalog routes (gradual-shrink ratchet guard); a manual refresh tool was evaluated and rejected because host tool registration needs the `@deepseek-ai/dsh-tools` package, which a standalone bundle cannot assume — toggling the plugin in the Plugins page triggers a startup sync instead.
+>
 > **v0.3 notes (2026-12-16):** live reasoning levels are written as `reasoningEfforts` (plus `thinkingFormat: deepseek` compat when reported); existing custom rows sync all managed fields; stale cleanup requires apiGroup on every skipped core. Integration note: bottom-info-bar recognises derived `opencode-go-*` providers via protocol-suffix inheritance.
 >
 > **v0.2 superseding notes (2026-12-16):** failure retry now uses 10/20/40/80/160/240-minute backoff (`retryMinutes`); the turn/end hook was removed; models.dev is enrichment-only for routes with a live plan and never drives custom-row cleanup; deprecated live models are filtered; safe canonical-id migration covers `agent-default-model` and subagent `allowedModels`. Details: [AUDIT-2026-12-16.md](AUDIT-2026-12-16.md).

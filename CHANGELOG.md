@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-16
+
+### Added / Fixed
+
+- Catalog trust anchor: catalog-route listings below half the installed catalog size are rejected as partial, stopping gradual-shrink ratcheting across cycles.
+- Loopback/IP endpoint hosts are compared by full host instead of registrable domain in custom-row domain pinning.
+- Documented manual refresh (toggle the plugin in the Plugins page) and why a host tool registration was not adopted.
+
 ## [0.5.1] - 2026-12-16
 
 ### Fixed

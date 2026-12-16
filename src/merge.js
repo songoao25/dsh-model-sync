@@ -29,6 +29,16 @@ export function coreFieldsOf(core) {
  * never rewrites a route, and a result far smaller than the existing
  * table is treated as a failed fetch, not a mass deletion.
  */
+/**
+ * Floor for catalog routes: an upstream listing smaller than half the
+ * installed catalog is treated as partial no matter how the configured
+ * table was narrowed, which stops gradual shrink ratcheting.
+ */
+export function catalogTrustFloor(catalogSize) {
+  if (typeof catalogSize !== 'number' || !Number.isFinite(catalogSize) || catalogSize <= 0) return 0
+  return Math.ceil(catalogSize * 0.5)
+}
+
 export function syncTrustworthy(existingCount, upstreamCount) {
   if (upstreamCount <= 0) return false
   if (existingCount < 4) return true

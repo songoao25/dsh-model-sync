@@ -22,6 +22,8 @@ Chinese documentation: [README.zh-CN.md](README.zh-CN.md).
   minutes (configurable via `retryMinutes`; 0 disables). Routes with no
   automatic source are skipped, not treated as failures.
 
+To refresh immediately, toggle the plugin off and on in the Plugins page (startup sync runs ~2 s after enable).
+
 Writes go through `configEditor` (`editRow` / `insert` / `remove`). The
 loader applies them as volatile updates, so the next request already
 uses the new table. A write is atomic: if it fails, the whole change

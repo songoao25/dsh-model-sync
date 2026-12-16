@@ -120,3 +120,11 @@ describe('v0.3 hardening: reasoning efforts and reference migration', () => {
     } finally { rmSync(cacheDir, { recursive: true, force: true }) }
   })
 })
+
+describe('off-only reasoning declaration guard', () => {
+  it('returns undefined when upstream offers only none/toggle', () => {
+    assert.equal(sanitizeReasoningEfforts({ effort: ['none'] }), undefined)
+    assert.equal(sanitizeReasoningEfforts({ toggle: true, effort: [] }), undefined)
+    assert.deepEqual(sanitizeReasoningEfforts({ toggle: true, effort: ['high'] }), { off: null, high: 'high' })
+  })
+})

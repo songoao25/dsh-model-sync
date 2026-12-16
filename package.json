@@ -1,6 +1,6 @@
 {
   "name": "dsh-model-sync",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Keeps DSH llm-pi-ai provider model lists in sync with upstream catalogs.",
   "keywords": ["deepseek-harness", "dsh", "plugin", "model-sync", "llm"],
   "repository": { "type": "git", "url": "https://github.com/songoao25/dsh-model-sync.git" },
@@ -28,6 +28,8 @@
     "docs/DESIGN.md",
     "docs/AUDIT-2026-12-16.md",
     "docs/PROVIDER-COVERAGE.md",
+    "docs/DETAIL.md",
+    "docs/DETAIL.zh.md",
     "CONTRIBUTING.md",
     "SECURITY.md",
     "CHANGELOG.md",

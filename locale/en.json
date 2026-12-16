@@ -2,6 +2,6 @@
   "meta": {
     "title": "Model sync",
     "description": "Periodically refreshes llm-pi-ai provider model lists from upstream listings and the models.dev catalog, writing changes through the config editor so they apply on the next request. Failed refreshes keep the previous models.",
-    "detail": "docs/DESIGN.md"
+    "detail": "docs/DETAIL.md"
   }
 }

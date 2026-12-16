@@ -273,7 +273,7 @@ export function createSync(deps) {
       const existing = confs.find((c) => c.entry?.options?.id === group.rowId)
       const dirName = typeof dirEntry?.displayName === 'string' && dirEntry.displayName.length > 0 ? dirEntry.displayName : (typeof dirEntry?.name === 'string' && dirEntry.name.length > 0 ? dirEntry.name : undefined)
       const tableName = typeof PROVIDER_TABLE[routeKey]?.displayName === 'string' && PROVIDER_TABLE[routeKey].displayName.length > 0 ? PROVIDER_TABLE[routeKey].displayName : undefined
-      const displayBase = (typeof profile?.displayName === 'string' && profile.displayName.length > 0 ? profile.displayName : undefined) ?? dirName ?? tableName ?? routeKey
+      const displayBase = (typeof profile?.displayName === 'string' && profile.displayName.length > 0 ? profile.displayName : undefined) ?? tableName ?? dirName ?? routeKey
       const displayName = `${displayBase} (${API_LABELS[group.api] ?? group.api})`
       const desiredFields = {
         provider: group.routeKey,

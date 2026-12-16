@@ -129,7 +129,11 @@ function apiGroupOf(entry) {
     const mapped = API_KEY_MAP[key]
     const slot = api[key]
     const baseURL = slot && typeof slot === 'object' ? (slot.base_url ?? slot.baseURL) : undefined
-    if (mapped && typeof baseURL === 'string' && baseURL.length > 0) return { api: mapped, baseURL }
+    if (mapped && typeof baseURL === 'string' && baseURL.length > 0) {
+      const compat = slot && typeof slot === 'object' && slot.compatibility && typeof slot.compatibility === 'object' ? slot.compatibility : undefined
+      const thinkingFormat = compat?.reasoning_field === 'reasoning_content' ? 'deepseek' : undefined
+      return { api: mapped, baseURL, ...(thinkingFormat ? { thinkingFormat } : {}) }
+    }
   }
   return undefined
 }
@@ -160,6 +164,8 @@ function parseStandardListing(body) {
       input: normalizeInputModalities(entry.modalities) ?? normalizeInputModalities(entry.inputModalities) ?? normalizeInputModalities(entry.input),
       type: typeof entry.type === 'string' ? entry.type : undefined,
       apiGroup: apiGroupOf(entry),
+      reasoningEfforts: entry.capabilities?.reasoning,
+      compat: apiGroupOf(entry)?.thinkingFormat ? { thinkingFormat: apiGroupOf(entry).thinkingFormat } : undefined,
     }))
   }
   return cores.filter(Boolean)

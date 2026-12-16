@@ -62,6 +62,30 @@ export function isChatType(type) {
   return !NON_CHAT_TYPES.has(type.trim().toLowerCase())
 }
 
+const REASONING_LEVELS = new Set(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+
+/**
+ * Normalize an upstream reasoning effort list to DSH reasoningEfforts.
+ * Unknown levels are dropped; 'none' and an explicit toggle become an
+ * empty `off` (protocol-default off). Returns undefined when nothing
+ * recognizable was reported, so existing entries keep their declaration.
+ */
+export function sanitizeReasoningEfforts(value) {
+  if (!value || typeof value !== 'object') return undefined
+  const list = Array.isArray(value.effort) ? value.effort : (Array.isArray(value.efforts) ? value.efforts : undefined)
+  const out = {}
+  if (list) {
+    for (const item of list) {
+      if (typeof item !== 'string') continue
+      const level = item.trim().toLowerCase()
+      if (REASONING_LEVELS.has(level)) out[level] = level
+      else if (level === 'none') out.off = null
+    }
+  }
+  if (value.toggle === true) out.off = null
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 /**
  * Turn one raw upstream record into a sanitized core:
  * { id, name, contextWindow?, maxTokens?, input?, type?, apiGroup? }.
@@ -85,6 +109,13 @@ export function sanitizeCore(raw) {
     if (typeof api === 'string' && api.length > 0 && typeof baseURL === 'string' && baseURL.length > 0) {
       core.apiGroup = { api, baseURL }
     }
+  }
+  const efforts = sanitizeReasoningEfforts(raw.reasoningEfforts)
+  if (efforts !== undefined) core.reasoningEfforts = efforts
+  if (raw.compat && typeof raw.compat === 'object' && !Array.isArray(raw.compat)) {
+    const compat = {}
+    if (typeof raw.compat.thinkingFormat === 'string' && raw.compat.thinkingFormat.length > 0) compat.thinkingFormat = raw.compat.thinkingFormat.slice(0, 60)
+    if (Object.keys(compat).length > 0) core.compat = compat
   }
   return core
 }

@@ -1,5 +1,7 @@
 # dsh-model-sync — design
 
+> **v0.3 notes (2026-12-16):** live reasoning levels are written as `reasoningEfforts` (plus `thinkingFormat: deepseek` compat when reported); existing custom rows sync all managed fields; stale cleanup requires apiGroup on every skipped core. Integration note: bottom-info-bar recognises derived `opencode-go-*` providers via protocol-suffix inheritance.
+>
 > **v0.2 superseding notes (2026-12-16):** failure retry now uses 10/15/30/60/240-minute backoff (`retryMinutes`); the turn/end hook was removed; models.dev is enrichment-only for routes with a live plan and never drives custom-row cleanup; deprecated live models are filtered; safe canonical-id migration covers `agent-default-model` and subagent `allowedModels`. Details: [AUDIT-2026-12-16.md](AUDIT-2026-12-16.md).
 
 Conclusion first: this plugin keeps the `models` tables of `llm-pi-ai`

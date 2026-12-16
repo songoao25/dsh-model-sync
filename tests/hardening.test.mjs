@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseLiveListing } from '../src/fetchers.js'
+import { sanitizeReasoningEfforts } from '../src/sanitize.js'
 import { createSync } from '../src/sync.js'
 import { sanitizeConfig } from '../src/index.js'
 import { PROVIDER_TABLE } from '../src/provider-table.generated.js'
@@ -46,6 +47,76 @@ describe('adversarial hardening', () => {
       const res = await sync.syncAll('test')
       assert.equal(res.results.find((r) => r.routeKey === 'opencode-go').ok, false)
       assert.deepEqual(removed, [])
+    } finally { rmSync(cacheDir, { recursive: true, force: true }) }
+  })
+})
+
+describe('v0.3 hardening: reasoning efforts and reference migration', () => {
+  it('parses reasoning efforts and deepseek compat from a live listing', () => {
+    const cores = parseLiveListing('openai-completions', { data: [
+      { id: 'thinker', name: 'Thinker', type: 'chat', canonical_id: 'meta/thinker',
+        capabilities: { reasoning: { supported: true, toggle: true, effort: ['low', 'high', 'max'] } },
+        recommended_api: 'chat-completions',
+        api: { 'chat-completions': { base_url: 'https://x/v1', compatibility: { reasoning_field: 'reasoning_content' } } } },
+    ] })
+    assert.equal(cores.length, 1)
+    assert.deepEqual(cores[0].reasoningEfforts, { off: null, low: 'low', high: 'high', max: 'max' })
+    assert.deepEqual(cores[0].compat, { thinkingFormat: 'deepseek' })
+  })
+
+  it('sanitizeReasoningEfforts maps none to off and drops unknown levels', () => {
+    assert.deepEqual(sanitizeReasoningEfforts({ effort: ['none', 'minimal', 'bogus'] }), { off: null, minimal: 'minimal' })
+    assert.equal(sanitizeReasoningEfforts({ supported: false }), undefined)
+    assert.equal(sanitizeReasoningEfforts(undefined), undefined)
+  })
+
+  it('migrates a renamed default model by canonical id after seeding identities', async () => {
+    const cacheDir = mkdtempSync(join(tmpdir(), 'dms-migrate-'))
+    let dict = { providers: { 'opencode-go': { apiKeyEnv: 'K', models: [{ id: 'old-free', name: 'Old Free' }, { id: 'known-a', name: 'Known A' }, { id: 'known-b', name: 'Known B' }] } } }
+    let def = { provider: 'opencode-go', model: 'old-free', reasoningEffort: 'max' }
+    const confs = () => [
+      { entry: { options: { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai' } }, inherited: {}, override: structuredClone(dict) },
+      { entry: { options: { id: 'agent-default-model', name: '@deepseek-ai/dsh-agent-default-model' } }, inherited: {}, override: structuredClone(def) },
+    ]
+    const editor = {
+      configuration: confs,
+      editRow: async (entry, change) => {
+        if (entry.options.id === 'llm-pi-ai') dict = change(structuredClone(dict), {})
+        else if (entry.options.id === 'agent-default-model') def = change(structuredClone(def), {})
+        else throw new Error('unexpected entry ' + entry.options.id)
+      },
+      insert: async (row) => {
+        // custom row insert (new-paid is catalog-known in this fake, so this should not happen); fail loudly if it does
+        throw new Error('insert not expected: ' + row.id)
+      },
+      remove: async () => {},
+    }
+    let body
+    try {
+      const mk = () => createSync({
+        config: sanitizeConfig({}), editor,
+        llm: { discoverModels: async () => [{ id: 'old-free' }, { id: 'known-a' }, { id: 'known-b' }, { id: 'new-paid' }], listConfigurableProviders: () => [], listProviders: () => ['opencode-go'] },
+        credentials: { resolve: async () => 'k' }, cacheDir,
+        fetchLive: async () => structuredClone(body),
+        fetchDev: async () => ({ changed: true, providers: new Map() }),
+      })
+      body = { data: [
+        { id: 'old-free', name: 'Old Free', type: 'chat', canonical_id: 'meta/same' },
+        { id: 'known-a', name: 'Known A', type: 'chat', canonical_id: 'meta/a' },
+        { id: 'known-b', name: 'Known B', type: 'chat', canonical_id: 'meta/b' },
+      ] }
+      await mk().syncAll('seed')
+      assert.equal(def.model, 'old-free')
+      body = { data: [
+        { id: 'new-paid', name: 'New Paid', type: 'chat', canonical_id: 'meta/same' },
+        { id: 'known-a', name: 'Known A', type: 'chat', canonical_id: 'meta/a' },
+        { id: 'known-b', name: 'Known B', type: 'chat', canonical_id: 'meta/b' },
+      ] }
+      const r = await mk().syncAll('rename')
+      assert.equal(r.results.find((x) => x.routeKey === 'opencode-go').ok, true)
+      assert.equal(def.model, 'new-paid')
+      assert.equal(def.provider, 'opencode-go')
+      assert.equal(def.reasoningEffort, 'max')
     } finally { rmSync(cacheDir, { recursive: true, force: true }) }
   })
 })

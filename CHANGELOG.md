@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-16
+
+### Added
+
+- Upstream reasoning levels and DeepSeek wire compat are parsed into custom-row model entries (`reasoningEfforts`, `compat.thinkingFormat: deepseek` when the gateway reports `reasoning_content`), so new multi-protocol models advertise the same effort levels upstream offers.
+- Existing custom rows now sync all managed fields (provider/displayName/api/baseURL/apiKeyEnv/headers/compat), not just `models`.
+- Stale custom-row cleanup only runs when every skipped core carries apiGroup data.
+
 ## [0.2.0] - 2026-12-16
 
 Hardening after an adversarial audit of the OpenCode Go Muse Ember / DeepSeek 1214 incident.

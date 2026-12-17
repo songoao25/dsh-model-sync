@@ -7,6 +7,8 @@
 
 **覆盖范围**：44 个服务商里 33 个走实时列表自动更新、6 个走 models.dev 目录、5 个订阅/OAuth 专有目录跟随 DSH 发版。完整矩阵见仓库文档。
 
+随时手动刷新：让 agent 调用 `model_sync`（action=refresh）。不需要你跑任何命令。
+
 **可选配置**（在 `model-sync` 行上改）：`enabled`、`intervalHours`（6）、`timeoutMs`（15000）、`retryMinutes`（10）、`routes`、`skipRoutes`、`customRows`、`modelsDev`、`userAgent`。
 
 日志与缓存：`~/.dsh/dsh-model-sync/`（`plugin.log`、`cache.json`）。你的 API 密钥只留在 DSH 凭据库里，插件只在宿主内解析、从不写出明文。

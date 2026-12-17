@@ -1,6 +1,6 @@
 # dsh-model-sync — design
 
-> **v0.6 notes (2026-12-16):** trust checks are anchored to half the installed catalog size for catalog routes (gradual-shrink ratchet guard); a manual refresh tool was evaluated and rejected because host tool registration needs the `@deepseek-ai/dsh-tools` package, which a standalone bundle cannot assume — toggling the plugin in the Plugins page triggers a startup sync instead.
+> **v0.6 notes (2026-12-16):** trust checks are anchored to half the installed catalog size for catalog routes (gradual-shrink ratchet guard); v0.7 registers a plain-object `model_sync` tool (no host package import) for manual refresh/status, derives missing provider plans at runtime from the live catalog, and prefers runtime directory endpoints over the generated table.
 >
 > **v0.3 notes (2026-12-16):** live reasoning levels are written as `reasoningEfforts` (plus `thinkingFormat: deepseek` compat when reported); existing custom rows sync all managed fields; stale cleanup requires apiGroup on every skipped core. Integration note: bottom-info-bar recognises derived `opencode-go-*` providers via protocol-suffix inheritance.
 >

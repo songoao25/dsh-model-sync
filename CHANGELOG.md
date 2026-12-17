@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-17
+
+### Added
+
+- `model_sync` tool: `refresh` runs a sync immediately, `status` reads the last result. Registered as a plain-object tool definition (no host package dependency); if registration is rejected by a host, scheduled syncs are unaffected.
+- Runtime provider derivation: providers missing from the bundled table derive their listing plan from the live catalog at sync time, and runtime directory endpoints take precedence over generated-table endpoints. A DSH/pi-ai upgrade no longer requires running the generator by hand (regeneration remains a maintainer task for models.dev/alias mappings).
+
 ## [0.6.0] - 2026-12-16
 
 ### Added / Fixed

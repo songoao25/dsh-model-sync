@@ -22,7 +22,7 @@ Chinese documentation: [README.zh-CN.md](README.zh-CN.md).
   minutes (configurable via `retryMinutes`; 0 disables). Routes with no
   automatic source are skipped, not treated as failures.
 
-To refresh immediately, toggle the plugin off and on in the Plugins page (startup sync runs ~2 s after enable).
+To refresh immediately, ask the agent to run the `model_sync` tool with action=refresh (or toggle the plugin in the Plugins page — startup sync runs ~2 s after enable). Provider coverage is derived at runtime from the installed DSH catalog, so a DSH upgrade never requires you to run any command.
 
 Writes go through `configEditor` (`editRow` / `insert` / `remove`). The
 loader applies them as volatile updates, so the next request already

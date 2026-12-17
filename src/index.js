@@ -5,7 +5,7 @@
 // from each provider's live listing (or the models.dev catalog) at startup
 // and on an interval, writing through configEditor so the next request
 // already serves the fresh table. See docs/DESIGN.md.
-import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createSync } from './sync.js'
@@ -40,6 +40,54 @@ export function sanitizeConfig(config) {
     userAgent: typeof raw.userAgent === 'string' && raw.userAgent.trim().length > 0
       ? raw.userAgent.trim().slice(0, 200)
       : 'dsh-model-sync/1.0 (+https://github.com/songoao25/dsh-model-sync)',
+  }
+}
+
+/**
+ * Manual refresh/status tool. Plain-object definition (no host tool
+ * package import) so the bundle stays dependency-free; registration
+ * is guarded in apply() — if the host rejects it, scheduled syncs
+ * keep working unchanged.
+ */
+export function createModelSyncTool({ sync, cacheDir }) {
+  const summarize = (results) => (Array.isArray(results) ? results : []).slice(0, 60).map((r) => ({
+    route: r.routeKey, ok: r.ok === true, skipped: r.skipped === true,
+    ...(r.source ? { source: r.source } : {}),
+    ...(typeof r.count === 'number' ? { count: r.count } : {}),
+    ...(Array.isArray(r.added) ? { added: r.added.length } : {}),
+    ...(Array.isArray(r.removed) ? { removed: r.removed.length } : {}),
+    ...(r.reason ? { reason: String(r.reason).slice(0, 200) } : {}),
+  }))
+  return {
+    name: 'model_sync',
+    description: 'Refresh llm-pi-ai provider model lists from upstream now (action=refresh), or read the last sync result (action=status). Refresh contacts each configured provider listing over the network and writes changes through the config editor; failures keep the previous models.',
+    parameters: {
+      type: 'object', additionalProperties: false, required: ['action'],
+      properties: { action: { type: 'string', enum: ['refresh', 'status'], description: 'refresh runs a sync now; status reads the cached last result without network access.' } },
+    },
+    timeoutMs: 180000,
+    output: {
+      schema: { type: 'object', additionalProperties: false, properties: {
+        action: { type: 'string' }, refreshed: { type: 'boolean' }, updatedAt: { type: 'string' },
+        routes: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      } },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    async execute(args) {
+      const action = args?.action === 'refresh' ? 'refresh' : 'status'
+      if (action === 'refresh') {
+        const res = await sync.syncAll('tool')
+        return { action, refreshed: true, routes: summarize(res?.results) }
+      }
+      let updatedAt = ''
+      let routes = []
+      try {
+        const cache = JSON.parse(readFileSync(join(cacheDir, 'cache.json'), 'utf8'))
+        updatedAt = typeof cache?.updatedAt === 'string' ? cache.updatedAt : ''
+        routes = summarize(cache?.lastResults)
+      } catch { /* no sync yet */ }
+      return { action, refreshed: false, ...(updatedAt ? { updatedAt } : {}), routes }
+    },
   }
 }
 
@@ -114,6 +162,13 @@ export default {
         if (typeof credentialTimer.unref === 'function') credentialTimer.unref()
       }), 'dsh-model-sync: credential listener')
     } catch { /* event surface differs; interval sync still covers it */ }
+    try {
+      const toolsSvc = service('tools')
+      if (toolsSvc && typeof toolsSvc.register === 'function') {
+        const dispose = toolsSvc.register(createModelSyncTool({ sync, cacheDir }))
+        ctx.effect(() => dispose, 'dsh-model-sync: tool')
+      }
+    } catch (err) { fileLog(`tool registration skipped: ${err?.message ?? err}`) }
     fileLog(`active (interval ${cfg.intervalHours}h, timeout ${cfg.timeoutMs}ms)`)
     return () => { disposed = true; clearTimeout(kickoff); clearRetry(); if (credentialTimer) clearTimeout(credentialTimer) }
   },

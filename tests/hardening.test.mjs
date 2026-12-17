@@ -241,3 +241,25 @@ describe('catalog trust anchor', () => {
     assert.equal(catalogTrustFloor(undefined), 0)
   })
 })
+describe('model_sync tool', () => {
+  it('refresh returns bounded route summaries and status reads cache', async () => {
+    const { createModelSyncTool } = await import('../src/index.js')
+    const cacheDir = mkdtempSync(join(tmpdir(), 'dms-tool-'))
+    try {
+      const { writeFileSync } = await import('node:fs')
+      writeFileSync(join(cacheDir, 'cache.json'), JSON.stringify({ updatedAt: '2026-12-16T00:00:00Z', lastResults: [{ routeKey: 'opencode-go', ok: true, source: 'live', count: 30, added: [], removed: ['x'] }] }))
+      const sync = { syncAll: async () => ({ results: [{ routeKey: 'opencode-go', ok: true, source: 'live', count: 31, added: ['a'], removed: [] }] }) }
+      const def = createModelSyncTool({ sync, cacheDir })
+      assert.equal(def.name, 'model_sync')
+      const st = await def.execute({ action: 'status' })
+      assert.equal(st.refreshed, false)
+      assert.equal(st.routes[0].count, 30)
+      const rf = await def.execute({ action: 'refresh' })
+      assert.equal(rf.refreshed, true)
+      assert.equal(rf.routes[0].count, 31)
+      assert.equal(rf.routes[0].added, 1)
+      const rendered = def.output.render({ action: 'refresh' }, rf)
+      assert.equal(rendered[0].type, 'text')
+    } finally { rmSync(cacheDir, { recursive: true, force: true }) }
+  })
+})

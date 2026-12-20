@@ -1,5 +1,7 @@
 # dsh-model-sync
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 **Keeps the model lists of your `llm-pi-ai` routes in sync with the providers, automatically.**
 
 Why this exists: an `llm-pi-ai` route serves whatever model table its config
@@ -174,3 +176,7 @@ want them gone too.
 - Chinese: [README.zh-CN.md](README.zh-CN.md)
 
 License: MITNC-1.0 (MIT + No Claude).
+
+## License
+
+This project, like all of the author's open-source projects, is licensed under [MITNC-1.0 (MIT + No Claude)](LICENSE).

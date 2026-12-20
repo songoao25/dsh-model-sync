@@ -1,5 +1,7 @@
 # dsh-model-sync
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 **自动把 `llm-pi-ai` 路由的模型表刷到和服务商一致，不用你手工维护。**
 
 为什么需要它：`llm-pi-ai` 路由只认自己配置里写了什么模型表。手写的
@@ -137,3 +139,7 @@ https://github.com/songoao25/dsh-model-sync
 - English: [README.md](README.md)
 
 License：MITNC-1.0 (MIT + No Claude)。
+
+## 许可证
+
+本项目及作者个人全部开源项目均采用 [MITNC-1.0（MIT + No Claude）](LICENSE) 许可证。

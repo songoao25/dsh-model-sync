@@ -1,6 +1,12 @@
 # dsh-model-sync
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/songoao25/dsh-model-sync)](https://github.com/songoao25/dsh-model-sync/stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/songoao25/dsh-model-sync)](https://github.com/songoao25/dsh-model-sync/forks)
+[![Last commit](https://img.shields.io/github/last-commit/songoao25/dsh-model-sync)](https://github.com/songoao25/dsh-model-sync/commits)
+[![Issues](https://img.shields.io/github/issues/songoao25/dsh-model-sync)](https://github.com/songoao25/dsh-model-sync/issues)
+
+**English** | [简体中文](README.zh-CN.md)
 
 **Keeps the model lists of your `llm-pi-ai` routes in sync with the providers, automatically.**
 

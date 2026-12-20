@@ -136,4 +136,4 @@ https://github.com/songoao25/dsh-model-sync
 - [SECURITY.md](SECURITY.md) — 密钥处理与漏洞报告
 - English: [README.md](README.md)
 
-License：MIT。
+License：MITNC-1.0 (MIT + No Claude)。

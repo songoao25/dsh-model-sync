@@ -173,4 +173,4 @@ want them gone too.
 - [SECURITY.md](SECURITY.md) — key handling and vulnerability reports
 - Chinese: [README.zh-CN.md](README.zh-CN.md)
 
-License: MIT.
+License: MITNC-1.0 (MIT + No Claude).

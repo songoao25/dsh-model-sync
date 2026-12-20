@@ -2,12 +2,23 @@
   "name": "dsh-model-sync",
   "version": "0.7.1",
   "description": "Keeps DSH llm-pi-ai provider model lists in sync with upstream catalogs.",
-  "keywords": ["deepseek-harness", "dsh", "plugin", "model-sync", "llm"],
-  "repository": { "type": "git", "url": "https://github.com/songoao25/dsh-model-sync.git" },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "plugin",
+    "model-sync",
+    "llm"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/songoao25/dsh-model-sync.git"
+  },
   "homepage": "https://github.com/songoao25/dsh-model-sync",
-  "bugs": { "url": "https://github.com/songoao25/dsh-model-sync/issues" },
+  "bugs": {
+    "url": "https://github.com/songoao25/dsh-model-sync/issues"
+  },
   "author": "songoao25",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -40,7 +51,11 @@
     "test": "node --test",
     "probe": "node scripts/probe-live.mjs"
   },
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
   "engines": {
     "dsh": "^0.3.0-rc.2",
     "node": ">=20.0.0"

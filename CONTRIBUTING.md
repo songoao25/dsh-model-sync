@@ -106,3 +106,7 @@ anonymous probes or env-var-name placeholders when reporting results.
 Bug reports: include the DSH version, the affected route key, and the
 relevant `plugin.log` lines — with credential values removed (env-var
 names only).
+
+## License
+
+Contributions are licensed under [MITNC-1.0](LICENSE).

@@ -1,6 +1,6 @@
 {
   "name": "@songoao25/dsh-model-sync",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Keeps DSH llm-pi-ai provider model lists in sync with upstream catalogs, with a settings card for sync status and safe updates.",
   "keywords": [
     "deepseek-harness",

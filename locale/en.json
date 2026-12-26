@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Model sync",
-    "description": "Periodically refreshes llm-pi-ai provider model lists from upstream listings and the models.dev catalog, writing changes through the config editor so they apply on the next request. Failed refreshes keep the previous models.",
+    "description": "Periodically refreshes llm-pi-ai provider model lists from upstream listings and the models.dev catalog, writing changes through the config editor so they apply on the next request. Failed refreshes keep the previous models. Adds a compact DSH client card for sync status, immediate refresh, cached-parameter view and safe updates.",
     "detail": "docs/DETAIL.md"
   }
 }

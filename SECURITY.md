@@ -24,9 +24,23 @@ it as a security bug and report it (below).
   `src/sanitize.js` before they can reach a config. Responses are
   size-bounded, timed out, and redirects are refused (a redirect could
   carry an Authorization header to another origin).
-- **Cache hygiene.** `~/.dsh/dsh-model-sync/cache.json` and `plugin.log`
-  are written with mode `0600` in a `0700` directory. The cache holds a
-  catalog subset and per-route summaries — no keys, by design.
+- **Cache and update-data hygiene.** `~/.dsh/dsh-model-sync/cache.json`,
+  `plugin.log`, `update-state.json` and `update-log.jsonl` are written in a
+  `0700` directory (`cache.json` and `plugin.log` with mode `0600`); update
+  backups contain only this plugin's previous package files. They hold a
+  catalog subset, per-route summaries, update preferences and error
+  summaries — no keys, by design.
+- **Updates do not widen the write surface.** The vendored update-kit
+  replaces only files inside the installed `@songoao25/dsh-model-sync`
+  package directory, after integrity/identity/path checks and an
+  install-owner gate; host-managed registry installs go through DSH's
+  official `updateBundle` instead. It never edits your profile patch or
+  `pnpm-lock.yaml` itself. See [docs/UPDATE-KIT.md](docs/UPDATE-KIT.md).
+- **Release credentials.** Publish uses npm Trusted Publishing (OIDC) and
+  no long-lived npm token in the normal path; the first publish of the new
+  scoped package must be performed manually by an owner and is never
+  simulated. No tokens belong in the repo or issue reports; see
+  [docs/RELEASE.md](docs/RELEASE.md).
 
 ## What it does not promise
 
@@ -40,7 +54,8 @@ it as a security bug and report it (below).
 
 ## Reporting a vulnerability
 
-Please report privately, not in a public issue:
+Please report privately, not in a public issue (the scoped npm name does not
+change the repository URL below):
 
 1. Go to the repository: <https://github.com/songoao25/dsh-model-sync>
 2. Open the **Security** tab and choose **Report a vulnerability**
@@ -58,5 +73,5 @@ before a fix is available. Coordinated disclosure is appreciated.
 
 ## Supported versions
 
-Security fixes land on the latest `0.1.x` line. Older lines do not get
+Security fixes land on the latest published `0.x` line. Older lines do not get
 backports unless the maintainer says otherwise.

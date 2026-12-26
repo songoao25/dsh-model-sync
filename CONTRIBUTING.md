@@ -1,28 +1,27 @@
-# Contributing to dsh-model-sync
+# Contributing to @songoao25/dsh-model-sync
 
-Short version: Node >= 20, plain ESM, zero runtime dependencies.
-Edit `src/`, run `npm run build` and `npm test`, and commit `lib/` with
-your change. Never hand-edit the generated provider table.
+Short version: Node >= 22.13, plain ESM, zero runtime dependencies. Edit `src/`, run `npm run build` and `npm test`, and commit `lib/` with your change. Never hand-edit the generated provider table or the vendored update-kit.
 
 ## Layout
 
-- `src/index.js` — plugin entry: config sanitizing, triggers (startup,
-  interval, credential events, turn-end retry).
-- `src/sync.js` — route enumeration, per-route plans, credential
-  resolution, write-back (including custom rows and the HMR-context
-  workaround), cache handling.
-- `src/fetchers.js` — live listing requests/parsers and the models.dev
-  subset fetch.
+- `src/index.js` — plugin entry: config sanitizing, sync triggers (startup, interval, credential events, retry), tool registration, host RPC routes (`/_dsh/dsh-model-sync`), update scheduler wiring.
+- `src/sync.js` — route enumeration, per-route plans, credential resolution, write-back (including custom rows and the HMR-context workaround), cache handling.
+- `src/fetchers.js` — live listing requests/parsers and the models.dev subset fetch.
 - `src/merge.js` — merge policy, guardrails, custom-row grouping.
 - `src/sanitize.js` — input sanitizers for untrusted listing data.
-- `src/provider-table.generated.js` — generated per-provider data.
-  Do not edit by hand; regenerate (below).
-- `lib/` — build output (plain copies of `src/*.js`). Committed on
-  purpose: GitHub installs need no build step.
-- `scripts/build.mjs` — copies `src/` to `lib/` and syntax-checks.
+- `src/provider-table.generated.js` — generated per-provider data. Do not edit by hand; regenerate (below).
+- `src/status.js` — pure read-only sync-status and public-config summaries used by the client card.
+- `src/version.js` — scoped package identity (`@songoao25/dsh-model-sync`) and profile-install checks.
+- `src/update.js` — update controller: route selection (host official bridge vs self-updater fallback), install-owner gate through the vendored kit, official manual mode, scheduler, retries.
+- `src/update-kit.js` — vendored copy of `dsh-plugin-update-kit` v0.4.0 (`src/index.js`, commit `b4e42c9`). Do not edit by hand; update from an audited release and see [docs/UPDATE-KIT.md](docs/UPDATE-KIT.md).
+- `src/client-bundle.js` — source of the DSH client configuration card; `scripts/build.mjs` wraps it as a lazy `window.__ModuleLoader__` factory with id `@songoao25/dsh-model-sync`.
+- `lib/` — build output. Committed on purpose: GitHub installs need no build step. `lib/index.js` + host modules are copies of `src/*.js`; `lib/client.js` is the wrapped client bundle.
+- `scripts/build.mjs` — copies host `src/*.js` to `lib/`, wraps `client-bundle.js` into `lib/client.js`, and `node --check`s every output.
+- `scripts/verify-npm-publication.mjs` — read-back integrity verification for npm releases (see docs/RELEASE.md).
 - `scripts/gen-provider-table.mjs` — regenerates the provider table.
 - `scripts/probe-live.mjs` — dev probe for one provider listing.
-- `tests/` — `node --test` suites for parsing, merging, and policy.
+- `tests/` — `node --test` suites: parsing, merging/policy, status summaries, host RPC/config reads, update routing/gate/scheduler, client card registration.
+- `.github/workflows/` — CI, Release Please, npm publish (OIDC), and npm verify; see [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Setup
 
@@ -33,27 +32,28 @@ npm run build
 npm test
 ```
 
-Requirements: Node `>=20.0.0` (`engines.node`). No `npm install` needed
-for the plugin itself — it has zero runtime dependencies.
+Requirements: Node `>=22.13.0` (`engines.node`, matching the vendored update-kit). No `npm install` needed for the plugin itself — it has zero runtime dependencies and no devDependencies.
 
 ## Build and test
 
-- `npm run build` — copies every `src/*.js` into `lib/` and runs
-  `node --check` on each. Commit the updated `lib/` in the same commit
-  as your `src/` change; a stale `lib/` means GitHub installs run old
-  code.
-- `npm test` — runs the suites under `tests/` with the built-in test
-  runner. Keep parsing, merging, and policy changes covered there.
+- `npm run build` — copies every host `src/*.js` into `lib/`, wraps `src/client-bundle.js` into `lib/client.js`, and runs `node --check` on each output. Commit the updated `lib/` in the same commit as your `src/` change; a stale `lib/` means GitHub installs run old code. CI fails when `git status --porcelain -- lib` is non-empty after a build.
+- `npm test` — runs every `tests/*.test.mjs` with the built-in test runner (184 tests at the time of the update/client work; the original 160 stay intact). Keep parsing, merging, policy, status/diagnostics, update routing, scheduler and client registration changes covered there.
+- Client bundle tests load the built `lib/client.js` in a VM and assert the `window.__ModuleLoader__` id, `plugins.bundle.config` registration keyed by the package name, locale dictionaries, and RPC wiring. Rebuild before running them.
+
+## Updating the vendored update-kit
+
+1. Pick an audited `dsh-plugin-update-kit` release (currently v0.4.0, commit `b4e42c9`).
+2. Copy its `src/index.js` over `src/update-kit.js`, keeping a one-line vendored-source header.
+3. Run `npm run build` and `npm test`; add or adjust controller tests in `tests/update.test.mjs` if the kit's route/gate API changed.
+4. Update [docs/UPDATE-KIT.md](docs/UPDATE-KIT.md) and the policy notes in both READMEs if engine selection or install-owner behaviour changed.
+
+## Releasing
+
+Releases are prepared by Release Please from Conventional Commits; publish uses npm Trusted Publishing after a one-time manual bootstrap of the brand-new scoped package. Do not attempt to publish from a working branch or with credentials committed/configured locally. Read [docs/RELEASE.md](docs/RELEASE.md) before merging a release PR.
 
 ## Regenerating the provider table
 
-`src/provider-table.generated.js` is generated from the pi-ai catalog
-data bundled with a DSH installation. Regenerate it (do not edit it)
-when the pi-ai catalog changes, or when you need to adjust a provider
-override. Override decisions (manual listing endpoints, live-none sets,
-models.dev exact/alias mirrors, session-header providers) live at the
-top of `scripts/gen-provider-table.mjs` — change them there, then
-regenerate:
+`src/provider-table.generated.js` is generated from the pi-ai catalog data bundled with a DSH installation. Regenerate it (do not edit it) when the pi-ai catalog changes, or when you need to adjust a provider override. Override decisions (manual listing endpoints, live-none sets, models.dev exact/alias mirrors, session-header providers) live at the top of `scripts/gen-provider-table.mjs` — change them there, then regenerate:
 
 With the DSH runtime node (asar-aware), against the installed app:
 
@@ -67,45 +67,28 @@ Or with a plain Node against an npm-installed pi-ai copy:
 DSH_PI_AI_DATA_DIR=/path/to/node_modules/@earendil-works/pi-ai/dist/providers/data node scripts/gen-provider-table.mjs
 ```
 
-The script defaults to the standard macOS app path when
-`DSH_PI_AI_DATA_DIR` is unset. After regenerating, run `npm run build`
-and `npm test`, and commit the generated file.
+The script defaults to the standard macOS app path when `DSH_PI_AI_DATA_DIR` is unset. After regenerating, run `npm run build` and `npm test`, and commit the generated file.
 
 ## Probing a provider (dev only)
 
-`scripts/probe-live.mjs` fetches one provider listing and prints the
-parsed cores, to check a new provider before wiring it into the table:
+`scripts/probe-live.mjs` fetches one provider listing and prints the parsed cores, to check a new provider before wiring it into the table:
 
 ```sh
 node scripts/probe-live.mjs opencode-go
 node scripts/probe-live.mjs openai --base-url https://api.openai.com/v1 --api openai-responses
 ```
 
-Credentials come from the process environment (env-var names only) or
-the local DSH credentials file, and are never printed. Keep it that way:
-never paste real keys into issues, PRs, logs, or commits. Prefer
-anonymous probes or env-var-name placeholders when reporting results.
+Credentials come from the process environment (env-var names only) or the local DSH credentials file, and are never printed. Keep it that way: never paste real keys into issues, PRs, logs, or commits. Prefer anonymous probes or env-var-name placeholders when reporting results.
 
 ## Ground rules
 
-- **Never commit credentials.** No keys, tokens, cookies, or credential
-  values in code, tests, fixtures, issues, or docs. Env-var names are
-  fine; values are not. See [SECURITY.md](SECURITY.md).
-- **Keep writes narrow.** The plugin may only write `llm-pi-ai` route
-  entries and its own `model-sync-*` rows. Changes that widen the write
-  surface need a design discussion first (see [docs/DESIGN.md](docs/DESIGN.md)).
-- **Do not hand-edit `src/provider-table.generated.js` or `lib/`.**
-  Edit `src/` sources and the generator overrides, then rebuild.
-- **Plain language in docs.** Conclusion first, no jargon piles. The
-  English and Chinese READMEs mirror each other; update both when you
-  change documented behavior.
-- **Small, focused PRs.** One behavior change per PR; update tests and
-  docs in the same PR. Note anything you could not verify in the PR
-  description instead of claiming it works.
+- **Never commit credentials.** No keys, tokens, cookies, or credential values in code, tests, fixtures, issues, or docs. Env-var names are fine; values are not. See [SECURITY.md](SECURITY.md).
+- **Keep writes narrow.** Sync may only write `llm-pi-ai` route entries, its own `model-sync-*` rows, and its own data directory (`cache.json`, `plugin.log`, update state/log/backups/journal/lock). Self-update may only replace files inside the installed package directory and never edits profile YAML/lockfiles. Changes that widen either surface need a design discussion first (see [docs/DESIGN.md](docs/DESIGN.md), [docs/UPDATE-KIT.md](docs/UPDATE-KIT.md)).
+- **Do not hand-edit `src/provider-table.generated.js`, `src/update-kit.js`, or `lib/`.** Edit `src/` sources/the generator, rebuild, and commit the generated output.
+- **Plain language in docs.** Conclusion first, no jargon piles. The English and Chinese READMEs mirror each other; update both when you change documented behavior. Keep `docs/RELEASE.md` and `docs/UPDATE-KIT.md` precise about what is measured vs inferred.
+- **Small, focused PRs.** One behavior change per PR; update tests and docs in the same PR. Note anything you could not verify in the PR description instead of claiming it works. Never fake a publish or an npm read-back.
 
-Bug reports: include the DSH version, the affected route key, and the
-relevant `plugin.log` lines — with credential values removed (env-var
-names only).
+Bug reports: include the DSH version, the affected route key, and the relevant `plugin.log` / `update-log.jsonl` lines — with credential values removed (env-var names only).
 
 ## License
 

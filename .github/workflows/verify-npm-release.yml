@@ -1,0 +1,71 @@
+name: Verify npm release
+
+# Background sentinel: confirm a published version of
+# @songoao25/dsh-model-sync is publicly installable and its tarball matches
+# the published sha512 integrity. Publish stays fast; waiting happens here.
+#
+# Triggers:
+#   workflow_run      - after Publish NPM package succeeds
+#   schedule          - catch tags whose publish job never ran
+#   workflow_dispatch  - manual read-back after the first manual publish
+on:
+  workflow_run:
+    workflows: ['Publish NPM package']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to verify (defaults to package.json)
+        type: string
+        required: false
+  schedule:
+    - cron: '41 */6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-npm-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Read back public npm availability
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    steps:
+      - name: Check out release ref
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Compute release age
+        id: age
+        shell: bash
+        run: |
+          # Release Please rewrites .release-please-manifest.json only in the
+          # release commit, so its latest commit time is the release moment.
+          epoch="$(git log -1 --format=%ct -- .release-please-manifest.json)"
+          echo "release_epoch=$epoch" >> "$GITHUB_OUTPUT"
+          echo "release age: $(( $(date +%s) - epoch ))s"
+
+      - name: Read back public npm release
+        run: node scripts/verify-npm-publication.mjs
+        env:
+          # Optional read token enables lifecycle status and dist-tag repair.
+          # The pass condition (public metadata + tarball integrity + latest)
+          # works anonymously without it.
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_RELEASE_VERSION: ${{ github.event.inputs.version || '' }}
+          NPM_RELEASE_EPOCH: ${{ steps.age.outputs.release_epoch }}
+          NPM_VERIFY_WAIT_MS: ${{ github.event_name == 'workflow_run' && '600000' || '0' }}
+          NPM_VERIFY_REPAIR_DIST_TAG: '1'

@@ -1,7 +1,7 @@
 {
-  "name": "dsh-model-sync",
+  "name": "@songoao25/dsh-model-sync",
   "version": "0.7.1",
-  "description": "Keeps DSH llm-pi-ai provider model lists in sync with upstream catalogs.",
+  "description": "Keeps DSH llm-pi-ai provider model lists in sync with upstream catalogs, with a settings card for sync status and safe updates.",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -23,6 +23,7 @@
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./client": "./lib/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
@@ -41,6 +42,8 @@
     "docs/PROVIDER-COVERAGE.md",
     "docs/DETAIL.md",
     "docs/DETAIL.zh.md",
+    "docs/UPDATE-KIT.md",
+    "docs/RELEASE.md",
     "CONTRIBUTING.md",
     "SECURITY.md",
     "CHANGELOG.md",
@@ -49,15 +52,29 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test",
-    "probe": "node scripts/probe-live.mjs"
+    "probe": "node scripts/probe-live.mjs",
+    "prepublishOnly": "npm run build"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-settings-general",
+        "@deepseek-ai/dsh-client-locale"
+      ]
     }
   },
   "engines": {
     "dsh": "^0.3.0-rc.2",
-    "node": ">=20.0.0"
+    "node": ">=22.13.0"
   }
 }

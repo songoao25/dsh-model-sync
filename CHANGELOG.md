@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0](https://github.com/songoao25/dsh-model-sync/compare/v0.7.1...v0.8.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* the npm package name changes from dsh-model-sync to @songoao25/dsh-model-sync. The npm dsh-model-sync package is maintained by someone else; remove an old unscoped install from this repo before adding the scoped package.
+
+### Features
+
+* rename to @songoao25/dsh-model-sync, add update adapter and client card ([#1](https://github.com/songoao25/dsh-model-sync/issues/1)) ([51c8f12](https://github.com/songoao25/dsh-model-sync/commit/51c8f12c004527acaff15aa45905c46b3debdfc2))
+
 ## [0.7.1] - 2026-12-17
 
 ### Changed

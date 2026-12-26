@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build lib/ from src/
+        run: npm run build
+      - name: Verify generated bundle is committed
+        run: |
+          changed="$(git status --porcelain -- lib)"
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error::lib/ is out of date with src/. Run npm run build and commit lib/."
+            exit 1
+          fi
+      - name: Run tests
+        run: npm test
+      - name: Syntax check scripts
+        run: |
+          node --check scripts/build.mjs
+          node --check scripts/verify-npm-publication.mjs

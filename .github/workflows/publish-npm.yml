@@ -1,0 +1,133 @@
+name: Publish NPM package
+
+# Contract: publish now, never wait for npm's async validation here. Public
+# availability and tarball integrity are verified separately by
+# verify-npm-release.yml. The tracked package is the scoped
+# @songoao25/dsh-model-sync.
+#
+# Authentication: npm Trusted Publishing (OIDC), no long-lived npm token in
+# the happy path. The job needs id-token: write, and npm CLI >= 11.5.1 /
+# Node >= 22.14 (Node 24 is pinned below).
+#
+# FIRST-PUBLISH BLOCKER (read docs/RELEASE.md):
+#   OIDC trusted publishing can only publish to a package that already exists
+#   on npm. @songoao25/dsh-model-sync does not exist yet (npm returns 404), and
+#   npm has no trusted-publisher settings page before the first publish.
+#   Therefore the very first version must be published once by an @songoao25
+#   owner from a trusted machine (npm login with 2FA, or a short-lived
+#   granular token):
+#     git checkout <release tag> && npm publish --access public
+#   Then on npmjs.com -> @songoao25/dsh-model-sync -> Settings -> Trusted
+#   Publisher -> GitHub Actions:
+#     Organization or user: songoao25
+#     Repository:            dsh-model-sync
+#     Workflow filename:     publish-npm.yml
+#     Environment name:      (blank)
+#     Allowed actions:       allow npm publish
+#   Later tags publish via OIDC. This workflow fails early with the same
+#   instructions when the package is still missing; it never fakes success.
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Check publishing environment without publishing
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: publish-npm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish @songoao25/dsh-model-sync to NPM
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          # Trusted publishing needs npm CLI >= 11.5.1 and Node >= 22.14.
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Verify tag matches package version and package name
+        shell: bash
+        run: |
+          package_name="$(node -p "require('./package.json').name")"
+          package_version="$(node -p "require('./package.json').version")"
+          if [ "$package_name" != "@songoao25/dsh-model-sync" ]; then
+            echo "::error::Unexpected package name: $package_name (expected @songoao25/dsh-model-sync)"
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag_version="${GITHUB_REF_NAME#v}"
+            if [ "$tag_version" != "$package_version" ]; then
+              echo "::error::Tag version $tag_version does not match package version $package_version"
+              exit 1
+            fi
+          fi
+          echo "Release candidate: $package_name@$package_version"
+
+      - name: Check OIDC publishing environment
+        shell: bash
+        run: |
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            echo "::error::OIDC token request is unavailable. Keep 'permissions: id-token: write' on this workflow."
+            exit 1
+          fi
+
+      - name: Publish package
+        if: ${{ inputs.verify_only != true }}
+        shell: bash
+        run: |
+          package_name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+
+          # Idempotent 1: this version is already on npm (for example after the
+          # manual first publish or a workflow rerun). Nothing to publish.
+          if npm view "${package_name}@${version}" version >/dev/null 2>&1; then
+            echo "::notice::${package_name}@${version} is already on npm; skipping publish."
+            exit 0
+          fi
+
+          # First-publish blocker: OIDC cannot create a brand-new package.
+          if ! npm view "${package_name}" version >/dev/null 2>&1; then
+            echo "::error::${package_name} does not exist on npm yet. OIDC trusted publishing cannot create a new package."
+            echo "First publish once as an @songoao25 owner from a trusted machine (web/2FA npm login or short-lived granular token):"
+            echo "  git checkout v${version} && npm publish --access public"
+            echo "Then configure Trusted Publisher: owner songoao25, repository dsh-model-sync, workflow publish-npm.yml, environment blank, allow npm publish."
+            echo "Finally re-run this workflow (or Verify npm release). See docs/RELEASE.md."
+            exit 1
+          fi
+
+          if output="$(npm publish --access public 2>&1)"; then
+            printf '%s\n' "$output"
+            echo "::notice::npm accepted ${package_name}@${version}. Public availability is verified asynchronously by Verify npm release."
+            exit 0
+          else
+            status=$?
+          fi
+          printf '%s\n' "$output"
+
+          # Idempotent 2: npm may still be validating this version; repeating
+          # publish returns a 'previously published' error, which is not failure.
+          if printf '%s' "$output" | grep -qi "cannot publish over the previously published versions\|you cannot publish over"; then
+            echo "::notice::${package_name}@${version} already exists or is being validated by npm; treating as idempotent success."
+            exit 0
+          fi
+          if printf '%s' "$output" | grep -qi "ENEEDAUTH\|E401\|E403\|trusted publisher\|not authorized"; then
+            echo "::error::npm rejected the OIDC publish. Confirm the Trusted Publisher is configured for owner songoao25, repo dsh-model-sync, workflow publish-npm.yml, and allows npm publish. See docs/RELEASE.md."
+          fi
+          exit "$status"

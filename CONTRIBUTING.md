@@ -37,7 +37,7 @@ Requirements: Node `>=22.13.0` (`engines.node`, matching the vendored update-kit
 ## Build and test
 
 - `npm run build` — copies every host `src/*.js` into `lib/`, wraps `src/client-bundle.js` into `lib/client.js`, and runs `node --check` on each output. Commit the updated `lib/` in the same commit as your `src/` change; a stale `lib/` means GitHub installs run old code. CI fails when `git status --porcelain -- lib` is non-empty after a build.
-- `npm test` — runs every `tests/*.test.mjs` with the built-in test runner (184 tests at the time of the update/client work; the original 160 stay intact). Keep parsing, merging, policy, status/diagnostics, update routing, scheduler and client registration changes covered there.
+- `npm test` — runs every `tests/*.test.mjs` with the built-in test runner (186 tests as of the DSH 0.4 adaptation). Keep parsing, merging, policy, status/diagnostics, update routing, scheduler and client registration changes covered there.
 - Client bundle tests load the built `lib/client.js` in a VM and assert the `window.__ModuleLoader__` id, `plugins.bundle.config` registration keyed by the package name, locale dictionaries, and RPC wiring. Rebuild before running them.
 
 ## Updating the vendored update-kit

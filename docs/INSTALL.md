@@ -4,7 +4,7 @@ Conclusion: add `@songoao25/dsh-model-sync` from npm (once published) or the Git
 
 ## Requirements
 
-- DSH `>=0.3.0-rc.2 <0.4` (the bundle declares `engines.dsh: ^0.3.0-rc.2`).
+- DSH `>=0.4.0-rc.2 <0.5` (the bundle declares `engines.dsh: ^0.4.0-rc.2`). DSH 0.3.x is not supported by this release.
 - Node `>=22.13.0` (same floor as the vendored update-kit).
 - At least one configured `llm-pi-ai` route. With no routes configured, the plugin activates and simply has nothing to sync.
 

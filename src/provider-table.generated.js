@@ -5,7 +5,7 @@ export const PROVIDER_TABLE = {
   "amazon-bedrock": {
     "displayName": "AWS credentials or bearer token",
     "multiProtocol": false,
-    "chatCount": 211,
+    "chatCount": 215,
     "live": "none",
     "sessionHeader": false,
     "modelsDev": "amazon-bedrock",
@@ -31,7 +31,7 @@ export const PROVIDER_TABLE = {
   "anthropic": {
     "displayName": "Anthropic API key",
     "multiProtocol": false,
-    "chatCount": 16,
+    "chatCount": 18,
     "live": "protocol",
     "listingApi": "anthropic-messages",
     "listingBaseURL": "https://api.anthropic.com",
@@ -43,7 +43,7 @@ export const PROVIDER_TABLE = {
   "azure": {
     "displayName": "Azure",
     "multiProtocol": true,
-    "chatCount": 42,
+    "chatCount": 40,
     "live": "none",
     "sessionHeader": false,
     "modelsDev": "azure",
@@ -55,7 +55,7 @@ export const PROVIDER_TABLE = {
   "baseten": {
     "displayName": "Baseten",
     "multiProtocol": false,
-    "chatCount": 14,
+    "chatCount": 16,
     "live": "protocol",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://inference.baseten.co/v1",
@@ -69,7 +69,7 @@ export const PROVIDER_TABLE = {
   "cerebras": {
     "displayName": "Cerebras",
     "multiProtocol": false,
-    "chatCount": 2,
+    "chatCount": 3,
     "live": "protocol",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://api.cerebras.ai/v1",
@@ -83,7 +83,7 @@ export const PROVIDER_TABLE = {
   "cloudflare-ai-gateway": {
     "displayName": "Cloudflare AI Gateway",
     "multiProtocol": true,
-    "chatCount": 56,
+    "chatCount": 50,
     "live": "none",
     "sessionHeader": false,
     "modelsDev": "cloudflare-ai-gateway",
@@ -93,7 +93,7 @@ export const PROVIDER_TABLE = {
   "cloudflare-workers-ai": {
     "displayName": "Cloudflare Workers AI",
     "multiProtocol": false,
-    "chatCount": 13,
+    "chatCount": 14,
     "live": "none",
     "sessionHeader": false,
     "modelsDev": "cloudflare-workers-ai",
@@ -117,7 +117,7 @@ export const PROVIDER_TABLE = {
   "fireworks": {
     "displayName": "Fireworks",
     "multiProtocol": true,
-    "chatCount": 45,
+    "chatCount": 73,
     "live": "manual",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://api.fireworks.ai/inference/v1",
@@ -131,7 +131,7 @@ export const PROVIDER_TABLE = {
   "github-copilot": {
     "displayName": "GitHub Copilot",
     "multiProtocol": true,
-    "chatCount": 33,
+    "chatCount": 30,
     "live": "none",
     "sessionHeader": false,
     "modelsDev": null,
@@ -143,7 +143,7 @@ export const PROVIDER_TABLE = {
   "google-ai-ultra": {
     "displayName": "Google AI Ultra plan",
     "multiProtocol": false,
-    "chatCount": 4,
+    "chatCount": 5,
     "live": "none",
     "sessionHeader": false,
     "modelsDev": null,
@@ -165,7 +165,7 @@ export const PROVIDER_TABLE = {
   "google": {
     "displayName": "Google",
     "multiProtocol": false,
-    "chatCount": 24,
+    "chatCount": 25,
     "live": "protocol",
     "listingApi": "google-generative-ai",
     "listingBaseURL": "https://generativelanguage.googleapis.com/v1beta",
@@ -193,7 +193,7 @@ export const PROVIDER_TABLE = {
   "huggingface": {
     "displayName": "Hugging Face",
     "multiProtocol": false,
-    "chatCount": 95,
+    "chatCount": 94,
     "live": "protocol",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://router.huggingface.co/v1",
@@ -221,7 +221,7 @@ export const PROVIDER_TABLE = {
   "meta": {
     "displayName": "Meta",
     "multiProtocol": false,
-    "chatCount": 8,
+    "chatCount": 6,
     "live": "protocol",
     "listingApi": "openai-responses",
     "listingBaseURL": "https://api.meta.ai/v1",
@@ -235,7 +235,7 @@ export const PROVIDER_TABLE = {
   "minimax-cn": {
     "displayName": "MiniMax CN",
     "multiProtocol": false,
-    "chatCount": 5,
+    "chatCount": 7,
     "live": "protocol",
     "listingApi": "anthropic-messages",
     "listingBaseURL": "https://api.minimaxi.com/anthropic",
@@ -249,7 +249,7 @@ export const PROVIDER_TABLE = {
   "minimax": {
     "displayName": "MiniMax",
     "multiProtocol": false,
-    "chatCount": 5,
+    "chatCount": 7,
     "live": "protocol",
     "listingApi": "anthropic-messages",
     "listingBaseURL": "https://api.minimax.io/anthropic",
@@ -263,7 +263,7 @@ export const PROVIDER_TABLE = {
   "mistral": {
     "displayName": "Mistral",
     "multiProtocol": false,
-    "chatCount": 22,
+    "chatCount": 24,
     "live": "none",
     "sessionHeader": false,
     "modelsDev": "mistral",
@@ -303,7 +303,7 @@ export const PROVIDER_TABLE = {
   "nvidia": {
     "displayName": "NVIDIA",
     "multiProtocol": false,
-    "chatCount": 12,
+    "chatCount": 13,
     "live": "protocol",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://integrate.api.nvidia.com/v1",
@@ -317,7 +317,7 @@ export const PROVIDER_TABLE = {
   "openai-codex": {
     "displayName": "OpenAI Codex",
     "multiProtocol": false,
-    "chatCount": 10,
+    "chatCount": 11,
     "live": "none",
     "sessionHeader": false,
     "modelsDev": null,
@@ -327,7 +327,7 @@ export const PROVIDER_TABLE = {
   "openai": {
     "displayName": "OpenAI",
     "multiProtocol": false,
-    "chatCount": 41,
+    "chatCount": 39,
     "live": "protocol",
     "listingApi": "openai-responses",
     "listingBaseURL": "https://api.openai.com/v1",
@@ -341,7 +341,7 @@ export const PROVIDER_TABLE = {
   "opencode-go": {
     "displayName": "OpenCode Go",
     "multiProtocol": true,
-    "chatCount": 31,
+    "chatCount": 32,
     "live": "manual",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://opencode.ai/inference/go/v1",
@@ -355,7 +355,7 @@ export const PROVIDER_TABLE = {
   "opencode": {
     "displayName": "OpenCode Zen",
     "multiProtocol": true,
-    "chatCount": 86,
+    "chatCount": 94,
     "live": "manual",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://opencode.ai/zen/v1",
@@ -369,7 +369,7 @@ export const PROVIDER_TABLE = {
   "openrouter": {
     "displayName": "OpenRouter",
     "multiProtocol": true,
-    "chatCount": 420,
+    "chatCount": 432,
     "live": "manual",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://openrouter.ai/api/v1",
@@ -383,7 +383,7 @@ export const PROVIDER_TABLE = {
   "qwen-token-plan-cn": {
     "displayName": "Qwen Token Plan Team CN",
     "multiProtocol": false,
-    "chatCount": 19,
+    "chatCount": 20,
     "live": "protocol",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
@@ -428,7 +428,7 @@ export const PROVIDER_TABLE = {
   "qwen-token-plan": {
     "displayName": "Qwen Token Plan Team",
     "multiProtocol": false,
-    "chatCount": 19,
+    "chatCount": 20,
     "live": "protocol",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
@@ -442,7 +442,7 @@ export const PROVIDER_TABLE = {
   },
   "radius": {
     "multiProtocol": false,
-    "chatCount": 40,
+    "chatCount": 41,
     "live": "none",
     "sessionHeader": false,
     "modelsDev": null,
@@ -454,7 +454,7 @@ export const PROVIDER_TABLE = {
   "together": {
     "displayName": "Together",
     "multiProtocol": false,
-    "chatCount": 23,
+    "chatCount": 22,
     "live": "protocol",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://api.together.ai/v1",
@@ -480,7 +480,7 @@ export const PROVIDER_TABLE = {
   "vercel-ai-gateway": {
     "displayName": "Vercel AI Gateway",
     "multiProtocol": false,
-    "chatCount": 311,
+    "chatCount": 310,
     "live": "manual",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://ai-gateway.vercel.sh/v1",
@@ -578,7 +578,7 @@ export const PROVIDER_TABLE = {
   "zai": {
     "displayName": "Z.AI",
     "multiProtocol": false,
-    "chatCount": 8,
+    "chatCount": 3,
     "live": "protocol",
     "listingApi": "openai-completions",
     "listingBaseURL": "https://api.z.ai/api/coding/paas/v4",

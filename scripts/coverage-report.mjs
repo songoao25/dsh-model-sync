@@ -12,7 +12,7 @@ for (const [pid, t] of Object.entries(PROVIDER_TABLE)) {
 }
 console.log('# Provider coverage matrix')
 console.log('')
-console.log('Generated from `src/provider-table.generated.js` (pi-ai ' + '1.9.0 catalog data bundled with DSH ' + '0.3.0-rc.2) via `scripts/coverage-report.mjs`.')
+console.log('Generated from `src/provider-table.generated.js` (pi-ai ' + '1.11.0 catalog data bundled with DSH ' + '0.4.0-rc.2) via `scripts/coverage-report.mjs`.')
 console.log('A route is only synced when it is configured in the profile (`llm-pi-ai`')
 console.log('dictionary or a provider row). Unconfigured providers cost nothing.')
 console.log('')

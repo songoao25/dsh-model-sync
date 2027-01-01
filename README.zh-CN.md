@@ -21,7 +21,7 @@ English: [README.md](README.md)。
 - **凭据变更** — 凭据引用更新后约 5 秒（防抖）再同步一轮。
 - **失败重试** — 失败路由按 10、20、40、80、160、240 分钟退避重试（`retryMinutes` 可配，0 关闭）。没有自动来源的路由记为跳过，不算失败。
 
-立即刷新：在插件设置卡点 **立即刷新**、让 agent 调用 `model_sync` 工具（action=refresh），或在插件页关开本插件。服务商覆盖在运行时从当前 DSH 目录推导，DSH 升级后不需要你跑任何命令。
+立即刷新：在插件设置卡点 **立即刷新**、让 agent 调用 `model_sync` 工具（action=refresh），或在插件页关开本插件。可配置服务商目录和目录 id 在运行时从当前 DSH 读取，普通 DSH 升级不需要你跑任何命令；pi-ai 若新增了内置表之外的服务商，会等插件更新内置表后再同步（路由自己写了 `api` 和 `baseURL` 的仍可实时拉取）。
 
 写回走 `configEditor`（`editRow` / `insert` / `remove`）。Loader 按 volatile 更新热生效，下个请求就用新表。写入是原子的：失败整笔回滚，旧表继续用。完整覆盖矩阵见 [docs/PROVIDER-COVERAGE.md](docs/PROVIDER-COVERAGE.md)（44 个 pi-ai provider）。插件只同步 profile 里配置过的路由；纯订阅/OAuth 目录（openai-codex、github-copilot 等）按设计跟随 DSH 发版。
 
@@ -110,7 +110,7 @@ DeepSeek 原生两条路由（`deepseek-official`、`deepseek-account`）本插�
 
 ## 安装
 
-要求 DSH `>=0.3.0-rc.2 <0.4`（`engines.dsh: ^0.3.0-rc.2`）以及 Node `>=22.13.0`（随包的 update-kit 声明同一底线）。
+要求 DSH `>=0.4.0-rc.2 <0.5`（`engines.dsh: ^0.4.0-rc.2`）以及 Node `>=22.13.0`（随包的 update-kit 声明同一底线）。不再支持 DSH 0.3.x：0.4 把 timer 服务移到 `std:timer`，路由鉴权也改由 WebServer 统一处理。
 
 从 npm 安装（需完成首次发布，见 [docs/RELEASE.md](docs/RELEASE.md)）：
 
@@ -143,9 +143,9 @@ https://github.com/songoao25/dsh-model-sync
 
 ## 验证状态
 
-- 作者本机 DSH 0.3.0-rc.2 真实环境跑通：`opencode-go` 启动同步（主表刷新 + Fast 自定义行激活；这是加更新/卡片之前的版本）。
-- 单元测试覆盖解析、合并、同步策略、状态摘要、宿主 RPC/配置读取、更新路由/install-owner 闸门/调度器，以及客户端卡片注册。`npm test` 当前共 184 个测试。
-- 本次改动后尚未在真实环境验证：新客户端卡片在 DSH 桌面/Go 会话里的实际渲染、对 scoped 包的真实宿主 `updateBundle` 更新、以及首次 npm 发布（包是新的，见 [docs/RELEASE.md](docs/RELEASE.md)）。更新路由用桩宿主管理器和桩 registry/自更新器测试。
+- 作者本机 DSH 0.4.0-rc.2 桌面 profile 真实环境跑通：新的 `engines.dsh` 下插件正常加载，启动同步把 `opencode-go` 刷到 29 个模型（+2，3 个新 id 走自定义行），`model_sync` 工具能返回状态，卡片 RPC 路由在未登录请求下返回 401。
+- 单元测试覆盖解析、合并、同步策略、状态摘要、宿主 RPC/配置读取、更新路由/install-owner 闸门/调度器，以及客户端卡片注册。`npm test` 当前共 186 个测试。
+- 本次未验证：客户端卡片在 DSH 桌面/Go 界面的实际渲染（只核对了 0.4 的 slot 契约与打包产物）、针对 scoped 包的真实宿主 `updateBundle` 更新（当前 profile 是 GitHub/link 安装，官方桥不管理这类来源）、以及首次 npm 发布（包是新的，见 [docs/RELEASE.md](docs/RELEASE.md)）。更新路由用桩宿主管理器和桩 registry/自更新器测试。
 
 ## 更多文档
 

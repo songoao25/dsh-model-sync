@@ -1,5 +1,7 @@
 # dsh-model-sync — design
 
+> **v0.9 notes (2027-01-01):** adapted to DSH 0.4.0-rc.2. The timer service is now `std:timer`; the card RPC route relies on WebServer's `required` admission (the `connection.requestRejection` helper is gone); the bundled provider table and coverage matrix were regenerated from the installed pi-ai 1.11.0 catalog (44 providers, counts changed, listing plans unchanged). DSH 0.4's `llm.discoverModels` no longer reports a route's api or baseURL, so the old runtime listing-plan derivation was removed: providers missing from the bundled table fall back to the hand-written plan and wait for a table regeneration.
+>
 > **v0.6 notes (2026-12-16):** trust checks are anchored to half the installed catalog size for catalog routes (gradual-shrink ratchet guard); v0.7 registers a plain-object `model_sync` tool (no host package import) for manual refresh/status, derives missing provider plans at runtime from the live catalog, and prefers runtime directory endpoints over the generated table.
 >
 > **v0.3 notes (2026-12-16):** live reasoning levels are written as `reasoningEfforts` (plus `thinkingFormat: deepseek` compat when reported); existing custom rows sync all managed fields; stale cleanup requires apiGroup on every skipped core. Integration note: bottom-info-bar recognises derived `opencode-go-*` providers via protocol-suffix inheritance.
@@ -99,6 +101,11 @@ Details that matter:
 
 - Catalog-ness: the directory entry's `declared` flag wins when present;
   otherwise the generated provider table decides (`src/provider-table.generated.js`).
+- No runtime plan derivation on DSH 0.4: `llm.discoverModels` reports ids,
+  names, capacities and input modalities only. A route missing from the
+  generated table uses the hand-written plan (profile `api` + `baseURL`) and
+  logs that coverage arrives with a plugin update; `discoverModels` is still
+  used for the catalog id set that gates inline admission.
 - A profile-level `api` / `baseURL` overrides the table's listing values.
 - `multiProtocol` comes from the catalog: more than one wire protocol
   among the provider's chat models.
@@ -349,13 +356,26 @@ produce absurd timers or headers.
 
 ## 17. Verification status
 
-- End-to-end on the author's machine (DSH 0.3.0-rc.2): `opencode-go`
-  startup sync refreshed the main table (31 models) and activated a
-  Fast custom row.
+- End-to-end on the author's machine (DSH 0.4.0-rc.2, desktop profile):
+  the bundle activates with `engines.dsh: ^0.4.0-rc.2`; the startup sync
+  refreshed `opencode-go` from live listing + models.dev (29 models, +2
+  added, 3 new ids placed in custom rows); the `model_sync` tool returned a
+  status summary; the card RPC route answers 401 without an authenticated
+  session (WebServer admission).
+- DSH 0.4 migration applied: inject `std:timer`, drop the removed
+  `connection.requestRejection` path in favor of the route's `auth: 'required'`
+  policy, regenerate the provider table from the installed pi-ai 1.11.0
+  catalog (44 providers; only chat counts changed), and remove the now-dead
+  runtime listing-plan derivation (0.4 discovery no longer exposes the
+  protocol or base URL of a catalog model).
 - Unit tests cover listing parsing, merging, and policy decisions
-  (`tests/`).
+  (`tests/`; 186 tests).
 - Coverage tiers and the manual listing table were inventoried against
-  the installed pi-ai catalog on 2026-12-16.
+  the installed pi-ai catalog on 2026-12-16 and its counts refreshed for
+  pi-ai 1.11.0 on 2027-01-01.
+- Not inspected in this run: the client card's actual rendering inside the
+  DSH GUI (the 0.4 slot contract and the card bundle were checked statically;
+  card RPC requires a signed-in session).
 
 ## 18. Roadmap
 

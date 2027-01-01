@@ -21,7 +21,7 @@ Chinese documentation: [README.zh-CN.md](README.zh-CN.md).
 - **Credential changes** — when a credential reference updates, sync runs again about 5 s later (debounced).
 - **Failure retry** — failed routes retry after 10 minutes, then 15/30/60/240 minutes (configurable via `retryMinutes`; 0 disables). Routes with no automatic source are skipped, not treated as failures.
 
-To refresh immediately, click **Refresh now** in the plugin's settings card, ask the agent to run the `model_sync` tool with action=refresh, or toggle the plugin on the Plugins page (startup sync runs ~2 s after enable). Provider coverage is derived at runtime from the installed DSH catalog, so a DSH upgrade never requires you to run any command.
+To refresh immediately, click **Refresh now** in the plugin's settings card, ask the agent to run the `model_sync` tool with action=refresh, or toggle the plugin on the Plugins page (startup sync runs ~2 s after enable). The provider directory and catalog ids are read from the installed DSH at runtime, so ordinary DSH upgrades need no command from you; a brand-new pi-ai provider outside the bundled table is skipped until a plugin release refreshes the table (a route that sets its own `api` and `baseURL` still syncs live).
 
 Writes go through `configEditor` (`editRow` / `insert` / `remove`). The loader applies them as volatile updates, so the next request already uses the new table. A write is atomic: if it fails, the whole change rolls back and the old table keeps serving. Full per-provider matrix (all 44 pi-ai providers, live/models.dev/not-refreshed): [docs/PROVIDER-COVERAGE.md](docs/PROVIDER-COVERAGE.md). The plugin only syncs routes configured in your profile; subscription/OAuth-only catalogs (openai-codex, github-copilot, …) follow DSH releases by design.
 
@@ -110,7 +110,7 @@ Update source and automatic/manual mode are persisted in `update-state.json` in 
 
 ## Install
 
-Requires DSH `>=0.3.0-rc.2 <0.4` (`engines.dsh: ^0.3.0-rc.2`) and Node `>=22.13.0` (the vendored update-kit declares the same floor).
+Requires DSH `>=0.4.0-rc.2 <0.5` (`engines.dsh: ^0.4.0-rc.2`) and Node `>=22.13.0` (the vendored update-kit declares the same floor). DSH 0.3.x is no longer supported: 0.4 moved the timer service to `std:timer` and replaced route-local rejection checks with WebServer-owned admission.
 
 From npm (once the first publish has happened — see [docs/RELEASE.md](docs/RELEASE.md)):
 
@@ -143,9 +143,9 @@ To uninstall, remove the bundle on the Plugins page. Note: custom rows the plugi
 
 ## Verification status
 
-- Ran end-to-end on the author's machine (DSH 0.3.0-rc.2, real profile): `opencode-go` synced at startup — main table refreshed and a Fast custom row activated (pre-update version).
-- Unit tests cover listing parsing, merging, sync policy, status summaries, host RPC/config reads, update routing/install-owner gate/scheduler, and client card registration. `npm test` currently runs 184 tests.
-- Not yet verified live after this change: the new client card rendered inside a real DSH desktop/Go session, a real host `updateBundle` run against this scoped package, and the first npm publish (package is new; see [docs/RELEASE.md](docs/RELEASE.md)). Update routing is tested with a stub host manager and stub registry/self-updater.
+- Ran end-to-end on the author's machine (DSH 0.4.0-rc.2, real desktop profile): the bundle loaded with the updated `engines.dsh`, the startup sync refreshed `opencode-go` (29 models, +2 added, 3 new ids via custom rows), the `model_sync` tool returned a status summary, and the card RPC route answered 401 for an unauthenticated request.
+- Unit tests cover listing parsing, merging, sync policy, status summaries, host RPC/config reads, update routing/install-owner gate/scheduler, and client card registration. `npm test` currently runs 186 tests.
+- Not yet verified live: the client card's actual rendering inside the DSH desktop/Go GUI (the 0.4 slot contract and card bundle were checked statically), a real host `updateBundle` run against this scoped package (this profile's install is a GitHub/link spec, which the official bridge does not manage), and the first npm publish (package is new; see [docs/RELEASE.md](docs/RELEASE.md)). Update routing is tested with a stub host manager and stub registry/self-updater.
 
 ## More docs
 

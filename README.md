@@ -110,7 +110,7 @@ Update source and automatic/manual mode are persisted in `update-state.json` in 
 
 ## Install
 
-Requires DSH `>=0.3.0-rc.2 <0.4` (`engines.dsh: ^0.3.0-rc.2`) and Node `>=22.13.0` (the vendored update-kit declares the same floor).
+Requires DSH `>=0.4.0-rc.2 <0.5` (`engines.dsh: ^0.4.0-rc.2`) and Node `>=22.13.0` (the vendored update-kit declares the same floor). DSH 0.3.x is no longer supported: 0.4 moved the timer service to `std:timer` and replaced route-local rejection checks with WebServer-owned admission.
 
 From npm (once the first publish has happened — see [docs/RELEASE.md](docs/RELEASE.md)):
 
@@ -143,9 +143,9 @@ To uninstall, remove the bundle on the Plugins page. Note: custom rows the plugi
 
 ## Verification status
 
-- Ran end-to-end on the author's machine (DSH 0.3.0-rc.2, real profile): `opencode-go` synced at startup — main table refreshed and a Fast custom row activated (pre-update version).
-- Unit tests cover listing parsing, merging, sync policy, status summaries, host RPC/config reads, update routing/install-owner gate/scheduler, and client card registration. `npm test` currently runs 184 tests.
-- Not yet verified live after this change: the new client card rendered inside a real DSH desktop/Go session, a real host `updateBundle` run against this scoped package, and the first npm publish (package is new; see [docs/RELEASE.md](docs/RELEASE.md)). Update routing is tested with a stub host manager and stub registry/self-updater.
+- Ran end-to-end on the author's machine (DSH 0.4.0-rc.2, real desktop profile): the bundle loaded with the updated `engines.dsh`, the startup sync refreshed `opencode-go` (29 models, +2 added, 3 new ids via custom rows), the `model_sync` tool returned a status summary, and the card RPC route answered 401 for an unauthenticated request.
+- Unit tests cover listing parsing, merging, sync policy, status summaries, host RPC/config reads, update routing/install-owner gate/scheduler, and client card registration. `npm test` currently runs 185 tests.
+- Not yet verified live: the client card's actual rendering inside the DSH desktop/Go GUI (the 0.4 slot contract and card bundle were checked statically), a real host `updateBundle` run against this scoped package (this profile's install is a GitHub/link spec, which the official bridge does not manage), and the first npm publish (package is new; see [docs/RELEASE.md](docs/RELEASE.md)). Update routing is tested with a stub host manager and stub registry/self-updater.
 
 ## More docs
 

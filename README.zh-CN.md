@@ -110,7 +110,7 @@ DeepSeek 原生两条路由（`deepseek-official`、`deepseek-account`）本插�
 
 ## 安装
 
-要求 DSH `>=0.3.0-rc.2 <0.4`（`engines.dsh: ^0.3.0-rc.2`）以及 Node `>=22.13.0`（随包的 update-kit 声明同一底线）。
+要求 DSH `>=0.4.0-rc.2 <0.5`（`engines.dsh: ^0.4.0-rc.2`）以及 Node `>=22.13.0`（随包的 update-kit 声明同一底线）。不再支持 DSH 0.3.x：0.4 把 timer 服务移到 `std:timer`，路由鉴权也改由 WebServer 统一处理。
 
 从 npm 安装（需完成首次发布，见 [docs/RELEASE.md](docs/RELEASE.md)）：
 
@@ -143,9 +143,9 @@ https://github.com/songoao25/dsh-model-sync
 
 ## 验证状态
 
-- 作者本机 DSH 0.3.0-rc.2 真实环境跑通：`opencode-go` 启动同步（主表刷新 + Fast 自定义行激活；这是加更新/卡片之前的版本）。
-- 单元测试覆盖解析、合并、同步策略、状态摘要、宿主 RPC/配置读取、更新路由/install-owner 闸门/调度器，以及客户端卡片注册。`npm test` 当前共 184 个测试。
-- 本次改动后尚未在真实环境验证：新客户端卡片在 DSH 桌面/Go 会话里的实际渲染、对 scoped 包的真实宿主 `updateBundle` 更新、以及首次 npm 发布（包是新的，见 [docs/RELEASE.md](docs/RELEASE.md)）。更新路由用桩宿主管理器和桩 registry/自更新器测试。
+- 作者本机 DSH 0.4.0-rc.2 桌面 profile 真实环境跑通：新的 `engines.dsh` 下插件正常加载，启动同步把 `opencode-go` 刷到 29 个模型（+2，3 个新 id 走自定义行），`model_sync` 工具能返回状态，卡片 RPC 路由在未登录请求下返回 401。
+- 单元测试覆盖解析、合并、同步策略、状态摘要、宿主 RPC/配置读取、更新路由/install-owner 闸门/调度器，以及客户端卡片注册。`npm test` 当前共 185 个测试。
+- 本次未验证：客户端卡片在 DSH 桌面/Go 界面的实际渲染（只核对了 0.4 的 slot 契约与打包产物）、针对 scoped 包的真实宿主 `updateBundle` 更新（当前 profile 是 GitHub/link 安装，官方桥不管理这类来源）、以及首次 npm 发布（包是新的，见 [docs/RELEASE.md](docs/RELEASE.md)）。更新路由用桩宿主管理器和桩 registry/自更新器测试。
 
 ## 更多文档
 

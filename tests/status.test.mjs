@@ -24,6 +24,15 @@ describe('package identity and config read', () => {
     assert.match(patch, /- id: model-sync/)
   })
 
+  it('targets DSH 0.4 and injects the migrated std:timer service', () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+    assert.equal(pkg.engines.dsh, '^0.4.0-rc.2')
+    assert.ok(defaultPlugin.inject.includes('std:timer'), 'injects std:timer')
+    assert.ok(!defaultPlugin.inject.includes('timer'), 'no legacy timer injection')
+    const source = readFileSync(join(ROOT, 'src', 'index.js'), 'utf8')
+    assert.match(source, /auth: 'required'/, 'route admission is owned by WebServer')
+  })
+
   it('keeps the agent tool named model_sync', async () => {
     const { createModelSyncTool } = await import('../src/index.js')
     const def = createModelSyncTool({ sync: { syncAll: async () => ({ results: [] }) }, cacheDir: tmpdir() })
@@ -174,6 +183,7 @@ describe('host RPC status and config endpoints', () => {
       assert.ok(harness.registered, 'web route registered')
       assert.equal(harness.registered.kind, 'prefix')
       assert.equal(harness.registered.path, '/_dsh/dsh-model-sync')
+      assert.equal(harness.registered.auth, 'required')
       const res = await call(harness.registered.handler, 'getState')
       assert.equal(res.status, 200)
       assert.equal(res.headers['Cache-Control'], 'no-store')

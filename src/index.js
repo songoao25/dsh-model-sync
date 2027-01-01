@@ -94,7 +94,9 @@ export function createModelSyncTool({ sync, cacheDir }) {
 }
 
 export default {
-  inject: ['configEditor', 'llm', 'credentials', 'timer'],
+  // DSH 0.4 moved the timer service into the std namespace; ctx.interval()
+  // requires injecting std:timer (injecting 'timer' no longer activates).
+  inject: ['configEditor', 'llm', 'credentials', 'std:timer'],
   apply(ctx, config) {
     const cfg = sanitizeConfig(config)
     if (!cfg.enabled) { log('disabled by config'); return () => {} }
@@ -221,17 +223,18 @@ export default {
     if (typeof ctx.inject === 'function') {
       ctx.inject(['webServer'], (webCtx) => {
         try {
-          let connection = null
-          try { connection = typeof webCtx.get === 'function' ? webCtx.get('connection') : undefined } catch { connection = null }
           webCtx.effect(() => {
             const dispose = webCtx.webServer.register({
               kind: 'prefix',
               path: ROUTE_PREFIX,
+              // DSH 0.4 WebServer admits a route before dispatch: the default
+              // `required` policy only lets an authenticated Peer through
+              // (request-trust checks plus credential verification). The old
+              // connection.requestRejection() helper no longer exists.
+              auth: 'required',
               handler: async (req, res) => {
                 let method = ''
                 try {
-                  const rejection = connection && typeof connection.requestRejection === 'function' ? connection.requestRejection(req) : undefined
-                  if (rejection !== undefined) { respond(res, rejection, { error: rejection === 401 ? 'authentication required' : 'request rejected' }); return }
                   const url = new URL(req.url || '/', 'http://localhost')
                   const path = url.pathname
                   if (!path.startsWith(ROUTE_PREFIX + '/')) { respond(res, 404, { error: 'not found' }); return }

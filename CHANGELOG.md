@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0](https://github.com/songoao25/dsh-model-sync/compare/v0.8.0...v0.9.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* DSH 0.4 moved the timer service to std:timer and removed connection.requestRejection; this bundle now requires DSH >=0.4.0-rc.2 <0.5.
+
+### Bug Fixes
+
+* adapt to DSH 0.4.0-rc.2 ([#5](https://github.com/songoao25/dsh-model-sync/issues/5)) ([cc56fbf](https://github.com/songoao25/dsh-model-sync/commit/cc56fbf625acf75b13879a3b30daf52f4e808518))
+
 ## [0.8.0](https://github.com/songoao25/dsh-model-sync/compare/v0.7.1...v0.8.0) (2026-12-26)
 
 

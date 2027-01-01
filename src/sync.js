@@ -54,7 +54,7 @@ export function dirNativeAuthNames(dirEntry) {
  * plan = { isCatalog, liveMode, listingApi, listingBaseURL, canAddNew,
  *          multiProtocol, devId, devAliasOnly, sessionHeader, envHints }
  */
-export function resolvePlan(routeKey, profile, dirEntry, config, runtime = undefined) {
+export function resolvePlan(routeKey, profile, dirEntry, config) {
   const table = PROVIDER_TABLE[routeKey]
   const declared = isPlainObject(dirEntry) ? dirEntry.declared : undefined
   const isCatalog = declared === true ? false : (declared === false ? true : !!table)
@@ -78,27 +78,12 @@ export function resolvePlan(routeKey, profile, dirEntry, config, runtime = undef
       envHints: Array.isArray(table.envHints) ? table.envHints : [],
     }
   }
-  // No generated-table row (new pi-ai provider after a DSH upgrade):
-  // derive the plan at runtime from the live catalog shape when it is
-  // single-protocol and listable, so users never regenerate anything.
-  if (!table && runtime && Array.isArray(runtime.apis) && runtime.apis.length === 1 && LISTABLE_PROTOCOLS.has(runtime.apis[0])) {
-    const runtimeBase = profileBase ?? dirBaseURL(dirEntry) ?? runtime.baseURL
-    if (runtimeBase && !String(runtimeBase).includes('{')) {
-      return {
-        isCatalog: true,
-        liveMode: 'protocol',
-        listingApi: runtime.apis[0],
-        listingBaseURL: runtimeBase,
-        multiProtocol: false,
-        canAddNew: profileApi !== undefined || true,
-        devId: null,
-        devAliasOnly: false,
-        sessionHeader: false,
-        envHints: [],
-        runtimeDerived: true,
-      }
-    }
-  }
+  // No generated-table row (new pi-ai provider after a DSH upgrade): fall
+  // back to the hand-written plan. DSH 0.4's llm.discoverModels reports only
+  // ids/names/capacities/modalities, never api or baseURL, so the old
+  // runtime plan derivation from discovery responses cannot be restored
+  // through that API; a new catalog provider waits for a regenerated table
+  // (a profile-level api + baseURL still enables live sync).
   const listingApi = profileApi ?? 'openai-completions'
   return {
     isCatalog: false,
@@ -132,7 +117,7 @@ export function createSync(deps) {
   function warnUnknownOnce(routeKey, plan) {
     if (warnedUnknown.has(routeKey)) return
     warnedUnknown.add(routeKey)
-    if (!PROVIDER_TABLE[routeKey] && plan.isCatalog === false) log(`${routeKey}: provider is not in the bundled provider table and has no runtime listing plan; it will be skipped until a plugin update ships coverage for it`)
+    if (!PROVIDER_TABLE[routeKey] && plan.isCatalog === false) log(`${routeKey}: provider is not in the bundled provider table and declares no listable api+baseURL; it will be skipped until a plugin update ships coverage for it`)
   }
 
   // configEditor writes run inside an HMR transaction; when another
@@ -220,12 +205,6 @@ export function createSync(deps) {
     return undefined
   }
 
-  async function catalogModelsFor(ns, routeKey) {
-    if (!llm || typeof llm.discoverModels !== 'function' || !ns) return null
-    const result = await withTimeout(`discoverModels ${routeKey}`, llm.discoverModels(ns, { provider: routeKey }), config.timeoutMs)
-    const list = Array.isArray(result) ? result : (Array.isArray(result?.models) ? result.models : undefined)
-    return list ?? null
-  }
 
   async function catalogIdsFor(ns, routeKey) {
     if (!llm || typeof llm.discoverModels !== 'function' || !ns) return null
@@ -426,7 +405,7 @@ export function createSync(deps) {
 
   async function syncRoute(target, ctx) {
     const { routeKey, profile } = target
-    const plan = resolvePlan(routeKey, profile, ctx.directory.get(routeKey), config, ctx.runtimeCatalog?.get(routeKey))
+    const plan = resolvePlan(routeKey, profile, ctx.directory.get(routeKey), config)
     const existing = Array.isArray(profile.models) ? profile.models : []
     let liveCores
     let liveError
@@ -588,17 +567,7 @@ export function createSync(deps) {
           }
         }
       } catch { /* directory is advisory only */ }
-      const runtimeCatalog = new Map()
-      for (const t of targets) {
-        if (PROVIDER_TABLE[t.routeKey]) continue
-        const models = await catalogModelsFor(ns, t.routeKey).catch(() => null)
-        if (Array.isArray(models) && models.length > 0) {
-          const apis = [...new Set(models.map((m) => m?.api).filter((a) => typeof a === 'string'))]
-          const bases = models.map((m) => (typeof m?.baseUrl === 'string' ? m.baseUrl : (typeof m?.baseURL === 'string' ? m.baseURL : undefined))).filter(Boolean)
-          runtimeCatalog.set(t.routeKey, { apis, baseURL: bases[0] })
-        }
-      }
-      const plans = targets.map((t) => resolvePlan(t.routeKey, t.profile, directory.get(t.routeKey), config, runtimeCatalog.get(t.routeKey)))
+      const plans = targets.map((t) => resolvePlan(t.routeKey, t.profile, directory.get(t.routeKey), config))
       const wanted = [...new Set(plans.map((p) => p.devId).filter(Boolean))]
       const cache = loadCache()
       let devProviders = new Map()
@@ -632,7 +601,7 @@ export function createSync(deps) {
       for (const [key, entry] of Object.entries(isPlainObject(cache.routes) ? cache.routes : {})) {
         if (Array.isArray(entry?.identities)) previousIdentities.set(key, entry.identities)
       }
-      const ctx = { directory, devProviders, ns, registered: registeredRouteKeys(), previousIdentities, runtimeCatalog }
+      const ctx = { directory, devProviders, ns, registered: registeredRouteKeys(), previousIdentities }
       const results = []
       for (const target of targets) {
         try { results.push(await syncRoute(target, ctx)) }

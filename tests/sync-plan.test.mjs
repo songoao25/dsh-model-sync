@@ -141,6 +141,16 @@ describe('resolvePlan hand-written routes', () => {
     assert.equal(plan.devId, null)
   })
 
+  it('needs a profile api and baseURL for an unknown provider (no runtime derivation)', () => {
+    const plan = resolvePlan('new-catalog-provider', {}, { declared: false, defaultBaseURL: 'https://new.example/v1' }, CFG)
+    assert.equal(plan.isCatalog, false)
+    assert.equal(plan.liveMode, 'none')
+    assert.equal(plan.devId, null)
+    const explicit = resolvePlan('new-catalog-provider', { api: 'openai-completions', baseURL: 'https://new.example/v1' }, { declared: false }, CFG)
+    assert.equal(explicit.liveMode, 'protocol')
+    assert.equal(explicit.listingApi, 'openai-completions')
+  })
+
   it('tolerates missing profile pieces', () => {
     const plan = resolvePlan('my-custom', null, null, CFG)
     assert.equal(plan.isCatalog, false)
